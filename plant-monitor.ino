@@ -388,6 +388,10 @@ void handleAdminGet() {
   html += ".ok{background:#d3f9d8;color:#2b8a3e}";
   html += ".warn{background:#ffe8cc;color:#e8590c}";
   html += ".error{background:#ffe0e0;color:#c92a2a}";
+  html += ".led-dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:middle}";
+  html += ".led-dot.red{background:#fa5252;box-shadow:0 0 8px #fa5252}";
+  html += ".led-dot.yellow{background:#ffd43b;box-shadow:0 0 8px #ffd43b}";
+  html += ".led-dot.green{background:#51cf66;box-shadow:0 0 8px #51cf66}";
   html += ".info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}";
   html += ".info-item{background:#f8f9fa;padding:12px;border-radius:8px;text-align:center}";
   html += ".info-label{font-size:12px;color:#868e96;margin-bottom:4px}";
@@ -445,19 +449,26 @@ void handleAdminGet() {
   html += "</div>";
 
   // On-board LED Status
+  int yellowMax = moistureThreshold + ledBandWidth;
   html += "<div class='status-item'><span class='status-label'>Status LED</span>";
   if (!ledEnabled) {
     html += "<span class='badge error'>Disabled</span>";
   } else if (ledState == 4) {
-    html += "<span class='badge error'>Fault</span>";
+    html += "<span class='badge error'>Fault (red blinking)</span>";
   } else if (ledState == 1) {
-    html += "<span class='badge error'>Dry (Red)</span>";
+    html += "<span class='led-dot red'></span><span class='badge error'>Dry (Red)</span>";
   } else if (ledState == 2) {
-    html += "<span class='badge warn'>Low (Yellow)</span>";
+    html += "<span class='led-dot yellow'></span><span class='badge warn'>Low (Yellow)</span>";
   } else {
-    html += "<span class='badge ok'>Wet (Green)</span>";
+    html += "<span class='led-dot green'></span><span class='badge ok'>Wet (Green)</span>";
   }
   html += "</div>";
+
+  // LED threshold band (only when the indicator is active)
+  if (ledEnabled && ledState != 4) {
+    html += "<div class='status-item'><span class='status-label'>LED Thresholds</span>";
+    html += "<span class='badge warn'>Red &lt; " + String(moistureThreshold) + "% &nbsp;|&nbsp; Yellow " + String(moistureThreshold) + "–" + String(yellowMax) + "% &nbsp;|&nbsp; Green ≥ " + String(yellowMax) + "%</span></div>";
+  }
 
   // Uptime
   unsigned long uptime = millis() / 1000;
