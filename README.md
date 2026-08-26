@@ -103,6 +103,17 @@ and `led_enabled`.
 - **`/metrics`** — Prometheus scrape endpoint (moisture, pump state, thresholds,
   counters, LED state). Point Grafana/Prometheus here.
 
+## Screenshots
+
+The admin UI (`/admin`) and Prometheus endpoint (`/metrics`):
+
+![Admin interface](admin.svg)
+
+![Metrics endpoint](metrics.svg)
+
+> Rendered from the firmware's own HTML/CSS with sample values — flash a device
+> to capture live data from your own plant.
+
 ## Flashing
 
 Open the desired version's `.ino` in the Arduino IDE (or PlatformIO), select your

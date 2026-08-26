@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="640" viewBox="0 0 760 640" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#667eea"/><stop offset="1" stop-color="#764ba2"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="760" height="640" fill="url(#bg)"/>
+  <rect x="20" y="20" width="720" height="600" rx="16" fill="#ffffff"/>
+
+  <!-- browser title bar -->
+  <path d="M20 36 a16 16 0 0 1 16 -16 h688 a16 16 0 0 1 16 16 v28 h-720 z" fill="#e9ecef"/>
+  <circle cx="46" cy="42" r="6" fill="#ff5f56"/><circle cx="66" cy="42" r="6" fill="#ffbd2e"/><circle cx="86" cy="42" r="6" fill="#27c93f"/>
+  <rect x="250" y="32" width="260" height="20" rx="10" fill="#ffffff"/>
+  <text x="380" y="46" font-size="12" fill="#868e96" text-anchor="middle">192.168.1.42/metrics</text>
+
+  <!-- terminal -->
+  <rect x="36" y="76" width="688" height="520" rx="12" fill="#1e1e2e"/>
+  <g font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#cdd6f4">
+    <text x="56" y="112"># Plant Name: Monstera</text>
+    <text x="56" y="134"># IP Address: 192.168.1.42</text>
+    <text x="56" y="156"># OTA Hostname: Monstera-a1b2c3</text>
+    <text x="56" y="190" fill="#9399b2"># HELP soil_moisture_percentage Soil moisture level in percent</text>
+    <text x="56" y="210" fill="#9399b2"># TYPE soil_moisture_percentage gauge</text>
+    <text x="56" y="232" fill="#a6e3a1">soil_moisture_percentage 42</text>
+    <text x="56" y="262" fill="#9399b2"># HELP pump_state Pump state (1 = ON, 0 = OFF)</text>
+    <text x="56" y="282" fill="#9399b2"># TYPE pump_state gauge</text>
+    <text x="56" y="304" fill="#a6e3a1">pump_state 0</text>
+    <text x="56" y="334" fill="#9399b2"># HELP current_threshold_percentage Soil moisture threshold in percent</text>
+    <text x="56" y="354" fill="#9399b2"># TYPE current_threshold_percentage gauge</text>
+    <text x="56" y="376" fill="#a6e3a1">current_threshold_percentage 30</text>
+    <text x="56" y="406" fill="#9399b2"># HELP pump_activations_total Total number of pump activations</text>
+    <text x="56" y="426" fill="#9399b2"># TYPE pump_activations_total counter</text>
+    <text x="56" y="448" fill="#a6e3a1">pump_activations_total 17</text>
+    <text x="56" y="478" fill="#9399b2"># HELP status_led On-board LED state (0=off,1=red,2=yellow,3=green,4=fault)</text>
+    <text x="56" y="498" fill="#9399b2"># TYPE status_led gauge</text>
+    <text x="56" y="520" fill="#a6e3a1">status_led 3</text>
+    <text x="56" y="552" fill="#f9e2af"># Scrape with Prometheus / visualize in Grafana</text>
+  </g>
+</svg>
