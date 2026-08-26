@@ -21,7 +21,11 @@ green) so you can check a plant at a glance without opening Grafana.
 - **Prometheus metrics** (`/metrics`) — moisture, pump state, thresholds,
   counters, LED state.
 - **Remote OTA firmware flash** with a per-device hostname (v3+).
-- **EEPROM-persisted settings** (threshold, duration, names) (v3+).
+- **EEPROM-persisted settings** (threshold, duration, names, sensor calibration) (v3+).
+- **Wi-Fi auto-reconnect** — if the link drops, the device forces the pump OFF and
+  automatically reconnects (no reboot needed).
+- **Per-device sensor calibration** — dry/wet ADC reference values stored in EEPROM
+  and adjustable from the admin UI, so swapping sensors needs no reflash.
 
 ## Versions
 

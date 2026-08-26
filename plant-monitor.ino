@@ -25,6 +25,8 @@ struct Settings {
   char hostname[21]; // 20 chars + null terminator for custom hostname
   bool pumpEnabled;  // Pump control enabled state
   bool ledEnabled;   // On-board status LED enabled state
+  int dryValue;      // Moisture ADC reading in dry air (calibration)
+  int wetValue;      // Moisture ADC reading submerged in water (calibration)
 };
 
 // Configurable variables (saved to EEPROM)
@@ -34,6 +36,12 @@ String plantName = "default"; // Default plant name
 String hostname = ""; // Custom hostname (empty means use plantName)
 bool pumpEnabled = false; // Pump control enabled by default
 bool ledEnabled = true;   // On-board status LED enabled by default
+int dryValue = 600;  // ADC reading when soil is dry (in air) — calibrated via EEPROM
+int wetValue = 300;  // ADC reading when soil is wet (submerged) — calibrated via EEPROM
+
+// Wi-Fi keep-alive
+unsigned long lastWifiAttempt = 0;                  // Last time we tried to (re)connect
+const unsigned long wifiReconnectInterval = 10000;  // Min ms between reconnect attempts
 
 // Runtime counters (NOT saved to EEPROM - Prometheus handles persistence)
 unsigned long pumpActivations = 0; // Counter for pump activations (since boot)
@@ -153,6 +161,17 @@ void loop() {
   ArduinoOTA.handle(); // Handle OTA updates
   server.handleClient();
 
+  // Wi-Fi keep-alive: auto-reconnect if the link drops (keep pump OFF while offline)
+  if (WiFi.status() != WL_CONNECTED) {
+    unsigned long now = millis();
+    if (now - lastWifiAttempt > wifiReconnectInterval) {
+      Serial.println("WiFi disconnected - forcing relay OFF and reconnecting");
+      digitalWrite(relayPin, HIGH); // Pump safe while offline
+      WiFi.begin(ssid, password);
+      lastWifiAttempt = now;
+    }
+  }
+
   int moisture = readMoisture(); // Read moisture sensor
 
   // Drive the on-board 3-LED status monitor from the current moisture reading
@@ -204,7 +223,7 @@ void loop() {
 
 int readMoisture() {
   int sensorValue = analogRead(moisturePin);
-  int moisturePercentage = map(sensorValue, 600, 300, 0, 100); // dry=600, wet=300
+  int moisturePercentage = map(sensorValue, dryValue, wetValue, 0, 100); // dry=dryValue, wet=wetValue
   return constrain(moisturePercentage, 0, 100);
 }
 
@@ -302,6 +321,16 @@ void loadSettings() {
     ledEnabled = true;
   }
 
+  // Sensor calibration (dry reading must be higher than wet reading)
+  if (settings.dryValue > settings.wetValue &&
+      settings.dryValue <= 1024 && settings.wetValue >= 0) {
+    dryValue = settings.dryValue;
+    wetValue = settings.wetValue;
+  } else {
+    dryValue = 600;
+    wetValue = 300;
+  }
+
   // Counters always start at 0 on boot - Prometheus tracks historical data
   pumpActivations = 0;
   pumpActiveSeconds = 0;
@@ -321,6 +350,8 @@ void saveSettings() {
   settings.hostname[sizeof(settings.hostname) - 1] = '\0'; // Ensure null termination
   settings.pumpEnabled = pumpEnabled; // Save pump enabled state
   settings.ledEnabled = ledEnabled;   // Save status LED enabled state
+  settings.dryValue = dryValue;       // Save sensor calibration
+  settings.wetValue = wetValue;
   // Note: counters are NOT saved - Prometheus tracks them
   EEPROM.put(0, settings);
   EEPROM.commit();
@@ -361,6 +392,9 @@ void handleMetrics() {
   response += "# HELP status_led On-board LED state (0=off,1=red/dry,2=yellow/low,3=green/wet,4=fault)\n";
   response += "# TYPE status_led gauge\n";
   response += "status_led " + String(getLedState(moisture)) + "\n";
+  response += "# HELP wifi_connected WiFi connection state (1 = connected, 0 = disconnected)\n";
+  response += "# TYPE wifi_connected gauge\n";
+  response += "wifi_connected " + String(WiFi.status() == WL_CONNECTED ? 1 : 0) + "\n";
   server.send(200, "text/plain", response);
 }
 
@@ -486,6 +520,8 @@ void handleAdminGet() {
   html += "<div class='info-item'><div class='info-label'>MAC Address</div><div class='info-value'>" + WiFi.macAddress().substring(9) + "</div></div>";
   html += "<div class='info-item'><div class='info-label'>Threshold</div><div class='info-value'>" + String(moistureThreshold) + "%</div></div>";
   html += "<div class='info-item'><div class='info-label'>Duration</div><div class='info-value'>" + String(wateringDuration / 1000) + "s</div></div>";
+  html += "<div class='info-item'><div class='info-label'>Dry (air)</div><div class='info-value'>" + String(dryValue) + "</div></div>";
+  html += "<div class='info-item'><div class='info-label'>Wet (water)</div><div class='info-value'>" + String(wetValue) + "</div></div>";
   html += "</div></div>";
 
   // Settings Form
@@ -495,6 +531,8 @@ void handleAdminGet() {
   html += "<label>Hostname (optional)</label><input type='text' name='hostname' value='" + hostname + "' maxlength='20' pattern='[a-zA-Z0-9_]*' placeholder='Leave empty to use plant name'>";
   html += "<label>Moisture Threshold (%)</label><input type='number' name='moistureThreshold' value='" + String(moistureThreshold) + "' min='0' max='100'>";
   html += "<label>Watering Duration (ms)</label><input type='number' name='wateringDuration' value='" + String(wateringDuration) + "' min='1000' max='30000'>";
+  html += "<label>Sensor Calibration — Dry reading (in air)</label><input type='number' name='dryValue' value='" + String(dryValue) + "' min='0' max='1024'>";
+  html += "<label>Sensor Calibration — Wet reading (in water)</label><input type='number' name='wetValue' value='" + String(wetValue) + "' min='0' max='1024'>";
   html += "<div class='btn-group'>";
   html += "<button class='btn-primary' type='submit' name='update'>Save Settings</button>";
   html += "<button class='btn-warning' type='submit' name='togglePumpEnable'>" + String(pumpEnabled ? "Disable Pump" : "Enable Pump") + "</button>";
@@ -570,6 +608,20 @@ void handleAdminPost() {
         updated = true;
       } else {
         response += "Invalid wateringDuration (must be 1000-30000 ms)<br>";
+      }
+    }
+
+    // Sensor calibration: dry must be greater than wet, both within ADC range
+    if (server.hasArg("dryValue") || server.hasArg("wetValue")) {
+      int nd = server.hasArg("dryValue") ? server.arg("dryValue").toInt() : dryValue;
+      int nw = server.hasArg("wetValue") ? server.arg("wetValue").toInt() : wetValue;
+      if (nd > nw && nd <= 1024 && nw >= 0) {
+        dryValue = nd;
+        wetValue = nw;
+        response += "Updated calibration to dry=" + String(dryValue) + " wet=" + String(wetValue) + "<br>";
+        updated = true;
+      } else {
+        response += "Invalid calibration (dry must be > wet, both 0-1024)<br>";
       }
     }
 
