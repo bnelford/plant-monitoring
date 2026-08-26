@@ -10,9 +10,12 @@ ESP8266WebServer server(80);
 
 // Pin definitions
 const int moisturePin = A0; // Analog pin for soil moisture sensor
-const int relayPin = D0; // Digital pin for relay control
-const int dryValue = 600; // Sensor value when soil is dry (in air)
-const int wetValue = 300; // Sensor value when soil is wet (in water)
+const int relayPin = D0;    // Digital pin for relay control
+const int ledRedPin = D5;    // On-board status LED: RED   (dry / needs water)
+const int ledYellowPin = D6; // On-board status LED: YELLOW (moisture getting low)
+const int ledGreenPin = D7;  // On-board status LED: GREEN  (well watered)
+
+const int ledBandWidth = 20; // Moisture % span of the YELLOW "in between" band
 
 // EEPROM structure - only for configuration, not counters
 struct Settings {
@@ -20,7 +23,8 @@ struct Settings {
   unsigned long wateringDuration;
   char plantName[21]; // 20 chars + null terminator
   char hostname[21]; // 20 chars + null terminator for custom hostname
-  bool pumpEnabled; // Pump control enabled state
+  bool pumpEnabled;  // Pump control enabled state
+  bool ledEnabled;   // On-board status LED enabled state
 };
 
 // Configurable variables (saved to EEPROM)
@@ -29,6 +33,7 @@ unsigned long wateringDuration = 1000; // Water for 1 second
 String plantName = "default"; // Default plant name
 String hostname = ""; // Custom hostname (empty means use plantName)
 bool pumpEnabled = false; // Pump control enabled by default
+bool ledEnabled = true;   // On-board status LED enabled by default
 
 // Runtime counters (NOT saved to EEPROM - Prometheus handles persistence)
 unsigned long pumpActivations = 0; // Counter for pump activations (since boot)
@@ -48,13 +53,23 @@ void setup() {
   delay(100); // Let pin stabilize
   digitalWrite(relayPin, HIGH); // Double-ensure relay is OFF
 
+  // Initialize status LEDs OFF (HIGH = off when wired GPIO -> resistor -> LED -> GND)
+  pinMode(ledRedPin, OUTPUT);
+  pinMode(ledYellowPin, OUTPUT);
+  pinMode(ledGreenPin, OUTPUT);
+  digitalWrite(ledRedPin, LOW);
+  digitalWrite(ledYellowPin, LOW);
+  digitalWrite(ledGreenPin, LOW);
+
   Serial.begin(115200); // Start Serial Monitor at 115200 baud
   delay(100);
-  Serial.println("\n\n=== Plant Monitor v3.1 Starting ===");
-  Serial.print("Relay Pin (D1/GPIO5): ");
+  Serial.println("\n\n=== Plant Monitor v4.0 Starting ===");
+  Serial.print("Relay Pin (D0/GPIO16): ");
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
   Serial.print("Pump Enabled (default): ");
   Serial.println(pumpEnabled ? "true" : "false");
+  Serial.print("Status LED Enabled (default): ");
+  Serial.println(ledEnabled ? "true" : "false");
 
   // Initialize EEPROM
   EEPROM.begin(sizeof(Settings));
@@ -88,6 +103,10 @@ void setup() {
   ArduinoOTA.onStart([]() {
     Serial.println("OTA Update Started");
     digitalWrite(relayPin, HIGH); // Ensure pump is off during update
+    // Turn status LEDs off during update (they are refreshed in loop() afterwards)
+    digitalWrite(ledRedPin, LOW);
+    digitalWrite(ledYellowPin, LOW);
+    digitalWrite(ledGreenPin, LOW);
   });
   ArduinoOTA.onEnd([]() {
     Serial.println("\nOTA Update Complete");
@@ -125,6 +144,8 @@ void setup() {
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH) - SAFE" : "ON (LOW) - DANGER!");
   Serial.print("Pump Control Enabled: ");
   Serial.println(pumpEnabled ? "YES" : "NO");
+  Serial.print("Status LED Enabled: ");
+  Serial.println(ledEnabled ? "YES" : "NO");
   Serial.println("======================\n");
 }
 
@@ -134,6 +155,9 @@ void loop() {
 
   int moisture = readMoisture(); // Read moisture sensor
 
+  // Drive the on-board 3-LED status monitor from the current moisture reading
+  updateStatusLEDs(moisture);
+
   // Detailed debug output
   Serial.print("Soil Moisture: "); // Print moisture level to Serial Monitor
   Serial.print(moisture);
@@ -141,6 +165,8 @@ void loop() {
   Serial.print(moistureThreshold);
   Serial.print("% | Pump Control: ");
   Serial.print(pumpEnabled ? "ENABLED" : "DISABLED");
+  Serial.print(" | LED: ");
+  Serial.print(getLedState(moisture) == 1 ? "RED" : getLedState(moisture) == 2 ? "YELLOW" : getLedState(moisture) == 3 ? "GREEN" : getLedState(moisture) == 4 ? "FAULT" : "OFF");
   Serial.print(" | Relay Pin: ");
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW)");
 
@@ -178,8 +204,35 @@ void loop() {
 
 int readMoisture() {
   int sensorValue = analogRead(moisturePin);
-  int moisturePercentage = map(sensorValue, dryValue, wetValue, 0, 100);
+  int moisturePercentage = map(sensorValue, 600, 300, 0, 100); // dry=600, wet=300
   return constrain(moisturePercentage, 0, 100);
+}
+
+// Compute the on-board LED state code for the current moisture reading:
+// 0 = off, 1 = red (dry), 2 = yellow (low), 3 = green (wet), 4 = fault (safety error)
+int getLedState(int moisture) {
+  if (!ledEnabled) return 0;
+  if (pumpSafetyError) return 4;
+  if (moisture < moistureThreshold) return 1;
+  if (moisture < moistureThreshold + ledBandWidth) return 2;
+  return 3;
+}
+
+// Light the appropriate status LED based on the current moisture reading.
+// Wired as GPIO -> resistor -> LED -> GND, so HIGH = ON.
+void updateStatusLEDs(int moisture) {
+  int state = getLedState(moisture);
+  if (state == 0 || state == 4) {
+    // OFF or FAULT: in fault mode, blink red to draw attention
+    bool blinkOn = (millis() / 500) % 2 == 0;
+    digitalWrite(ledRedPin, state == 4 ? blinkOn : LOW);
+    digitalWrite(ledYellowPin, LOW);
+    digitalWrite(ledGreenPin, LOW);
+    return;
+  }
+  digitalWrite(ledRedPin, state == 1 ? HIGH : LOW);
+  digitalWrite(ledYellowPin, state == 2 ? HIGH : LOW);
+  digitalWrite(ledGreenPin, state == 3 ? HIGH : LOW);
 }
 
 // Safe pump operation with timeout protection
@@ -241,12 +294,21 @@ void loadSettings() {
   // Uncomment the line below if you want to restore saved state:
   // pumpEnabled = settings.pumpEnabled;
 
+  // ledEnabled: only trust it if it is a valid bool (existing v3.1 EEPROM has
+  // no concept of this field, so default it ON for a fresh/upgraded device).
+  if (settings.ledEnabled == 0 || settings.ledEnabled == 1) {
+    ledEnabled = settings.ledEnabled;
+  } else {
+    ledEnabled = true;
+  }
+
   // Counters always start at 0 on boot - Prometheus tracks historical data
   pumpActivations = 0;
   pumpActiveSeconds = 0;
 
   Serial.println("Settings loaded from EEPROM");
   Serial.println("Pump Control: " + String(pumpEnabled ? "Enabled" : "Disabled"));
+  Serial.println("Status LED: " + String(ledEnabled ? "Enabled" : "Disabled"));
 }
 
 void saveSettings() {
@@ -258,6 +320,7 @@ void saveSettings() {
   strncpy(settings.hostname, hostname.c_str(), sizeof(settings.hostname) - 1);
   settings.hostname[sizeof(settings.hostname) - 1] = '\0'; // Ensure null termination
   settings.pumpEnabled = pumpEnabled; // Save pump enabled state
+  settings.ledEnabled = ledEnabled;   // Save status LED enabled state
   // Note: counters are NOT saved - Prometheus tracks them
   EEPROM.put(0, settings);
   EEPROM.commit();
@@ -292,10 +355,18 @@ void handleMetrics() {
   response += "# HELP pump_enabled Pump enabled state (1 = enabled, 0 = disabled)\n";
   response += "# TYPE pump_enabled gauge\n";
   response += "pump_enabled " + String(pumpEnabled ? 1 : 0) + "\n"; // Expose pump enabled state
+  response += "# HELP led_enabled On-board status LED enabled state (1 = enabled, 0 = disabled)\n";
+  response += "# TYPE led_enabled gauge\n";
+  response += "led_enabled " + String(ledEnabled ? 1 : 0) + "\n";
+  response += "# HELP status_led On-board LED state (0=off,1=red/dry,2=yellow/low,3=green/wet,4=fault)\n";
+  response += "# TYPE status_led gauge\n";
+  response += "status_led " + String(getLedState(moisture)) + "\n";
   server.send(200, "text/plain", response);
 }
 
 void handleAdminGet() {
+  int moisture = readMoisture();
+  int ledState = getLedState(moisture);
   String macSuffix = WiFi.macAddress().substring(12);
   macSuffix.replace(":", ""); // Remove colons
   String otaHostname = (hostname.length() > 0 ? hostname : plantName) + "-" + macSuffix;
@@ -373,6 +444,21 @@ void handleAdminGet() {
   }
   html += "</div>";
 
+  // On-board LED Status
+  html += "<div class='status-item'><span class='status-label'>Status LED</span>";
+  if (!ledEnabled) {
+    html += "<span class='badge error'>Disabled</span>";
+  } else if (ledState == 4) {
+    html += "<span class='badge error'>Fault</span>";
+  } else if (ledState == 1) {
+    html += "<span class='badge error'>Dry (Red)</span>";
+  } else if (ledState == 2) {
+    html += "<span class='badge warn'>Low (Yellow)</span>";
+  } else {
+    html += "<span class='badge ok'>Wet (Green)</span>";
+  }
+  html += "</div>";
+
   // Uptime
   unsigned long uptime = millis() / 1000;
   unsigned long days = uptime / 86400;
@@ -401,12 +487,13 @@ void handleAdminGet() {
   html += "<div class='btn-group'>";
   html += "<button class='btn-primary' type='submit' name='update'>Save Settings</button>";
   html += "<button class='btn-warning' type='submit' name='togglePumpEnable'>" + String(pumpEnabled ? "Disable Pump" : "Enable Pump") + "</button>";
+  html += "<button class='btn-info' type='submit' name='toggleLedEnable'>" + String(ledEnabled ? "Disable LED" : "Enable LED") + "</button>";
   html += "<button class='btn-info' type='submit' name='triggerPump'>Trigger Pump</button>";
   html += "<button class='btn-danger' type='submit' name='resetCounter'>Reset Counters</button>";
   html += "</div></form></div>";
 
   // Footer
-  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v3.1</div>";
+  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v4.0</div>";
   html += "</div></body></html>";
   server.send(200, "text/html", html);
 }
@@ -538,6 +625,20 @@ void handleAdminPost() {
     response += "Pump control " + String(pumpEnabled ? "enabled" : "disabled") + "<br>";
     updated = true;
     Serial.println("Admin action: Pump control " + String(pumpEnabled ? "enabled" : "disabled"));
+  }
+
+  // Handle Toggle Status LED Enable
+  if (server.hasArg("toggleLedEnable")) {
+    ledEnabled = !ledEnabled; // Toggle the state
+    if (!ledEnabled) {
+      digitalWrite(ledRedPin, LOW);
+      digitalWrite(ledYellowPin, LOW);
+      digitalWrite(ledGreenPin, LOW);
+    }
+    saveSettings(); // Save updated state
+    response += "Status LED " + String(ledEnabled ? "enabled" : "disabled") + "<br>";
+    updated = true;
+    Serial.println("Admin action: Status LED " + String(ledEnabled ? "enabled" : "disabled"));
   }
 
   // Respond with styled HTML
