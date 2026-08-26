@@ -97,6 +97,21 @@ LEDs are enabled by default and can be toggled from `/admin`. The same state is
 exposed to Prometheus as `status_led` (0=off, 1=red, 2=yellow, 3=green, 4=fault)
 and `led_enabled`.
 
+## Hardware
+
+Bill of materials used by this project:
+
+| Part | Qty | Notes |
+|------|-----|-------|
+| ESP8266 / ESP8266MOD dev board (NodeMCU or Wemos D1 Mini) | 1 | 3.3V logic; pins labelled D0–D8 |
+| Soil moisture sensor (YL-69 probe + LM393 comparator) | 1 | Analog out → `A0` |
+| 1-channel 5V relay module | 1 | `D0` drives the IN pin |
+| 5V or 12V water pump | 1 | Voltage must match its supply |
+| Status LEDs — red, yellow, green | 3 | v4.0+; each with a 220Ω resistor |
+| 220Ω resistors | 3 | Current limit for the LEDs |
+| External 5V/12V supply for the pump | 1 | Separate from the ESP; share GND only |
+| USB cable / 3.3V regulator | 1 | To power the ESP |
+
 ## Web interface
 
 - **`/admin`** — status overview, configuration form, pump/LED toggles.
@@ -116,10 +131,20 @@ The admin UI (`/admin`) and Prometheus endpoint (`/metrics`):
 
 ## Flashing
 
-Open the desired version's `.ino` in the Arduino IDE (or PlatformIO), select your
-ESP8266 board, and flash over USB. On **v3+** the device also supports **OTA**:
-after the first USB flash, subsequent uploads can be pushed over Wi-Fi to the
-device's OTA hostname (`<plantName|hostname>-<MAC>`).
+**Arduino IDE:** open `plant-monitor.ino`, select your board
+(`Tools ▸ Board ▸ ESP8266 Boards ▸ "LOLIN(WEMOS) D1 R2 & mini"` or `"NodeMCU 1.0"`),
+set the port, and upload over USB.
+
+**PlatformIO:** a `platformio.ini` is included — `pio run -t upload` flashes,
+`pio device monitor` opens the serial console. Change the `board` key for your
+module (`d1_mini`, `nodemcuv2`, or `esp12e`).
+
+**Wi-Fi credentials:** copy `secrets.h.example` to `secrets.h` and fill in your
+real SSID/password (the file is gitignored so it never gets committed).
+
+On **v3+** the device also supports **OTA**: after the first USB flash,
+subsequent uploads can be pushed over Wi-Fi to the device's OTA hostname
+(`<plantName|hostname>-<MAC>`).
 
 ## Power notes
 

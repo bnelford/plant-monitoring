@@ -3,9 +3,9 @@
 #include <ArduinoOTA.h>
 #include <EEPROM.h>
 
-// Wi-Fi credentials
-const char* ssid = "YOUR_WIFI_SSID"; // Replace with your Wi-Fi SSID
-const char* password = "YOUR_WIFI_PASSWORD"; // Replace with your Wi-Fi password
+// Wi-Fi credentials are provided by secrets.h (gitignored — keep real values out of the repo)
+#include "secrets.h"
+
 ESP8266WebServer server(80);
 
 // Pin definitions
