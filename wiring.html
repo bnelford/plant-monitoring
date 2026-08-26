@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant Monitoring System — Wiring Diagram</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+       min-height:100vh;padding:32px 16px;color:#212529}
+  .wrap{max-width:880px;margin:0 auto}
+  .card{background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.15);
+        overflow:hidden;margin-bottom:24px}
+  .header{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;padding:28px 32px}
+  .header h1{font-size:26px;font-weight:600;margin-bottom:6px}
+  .header p{opacity:.9;font-size:14px}
+  .section{padding:28px 32px}
+  .section-title{font-size:18px;font-weight:600;color:#333;margin-bottom:16px;
+                 display:flex;align-items:center;gap:8px}
+  .section + .section{border-top:1px solid #f1f3f5}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #f1f3f5}
+  th{color:#868e96;font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  td code{background:#f1f3f5;padding:2px 6px;border-radius:4px;font-size:13px}
+  .sch{background:#1e1e2e;color:#cdd6f4;border-radius:12px;padding:20px;
+       overflow-x:auto;font-family:"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;
+       line-height:1.45;white-space:pre}
+  .led{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;
+       vertical-align:middle}
+  .led.red{background:#fa5252;box-shadow:0 0 8px #fa5252}
+  .led.yellow{background:#ffd43b;box-shadow:0 0 8px #ffd43b}
+  .led.green{background:#51cf66;box-shadow:0 0 8px #51cf66}
+  .note{background:#f8f9fa;border-left:4px solid #667eea;border-radius:8px;
+        padding:14px 16px;font-size:14px;color:#495057;line-height:1.6}
+  .note ul{margin:8px 0 0 18px}
+  .pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:500}
+  .pill.r{background:#ffe0e0;color:#c92a2a}
+  .pill.y{background:#fff3bf;color:#e8590c}
+  .pill.g{background:#d3f9d8;color:#2b8a3e}
+  .footer{text-align:center;padding:18px;background:#f8f9fa;font-size:13px;color:#868e96}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="card">
+    <div class="header">
+      <h1>🌱 Plant Monitoring System</h1>
+      <p>Wiring diagram &amp; connection reference — v2.1 → v4.0</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🔌 Components</div>
+      <table>
+        <thead><tr><th>Component</th><th>Connection to MCU</th></tr></thead>
+        <tbody>
+          <tr><td>Soil moisture sensor (YL-69 + LM393)</td><td><code>A0</code> (analog), VCC 3.3V, GND</td></tr>
+          <tr><td>Relay module (1-channel)</td><td><code>D0</code> (signal IN), VCC 5V, GND</td></tr>
+          <tr><td>Water pump</td><td>Switched by relay (own supply)</td></tr>
+          <tr><td>RED LED</td><td><code>D5</code> → 220Ω → GND &nbsp;<em>(v4.0+)</em></td></tr>
+          <tr><td>YELLOW LED</td><td><code>D6</code> → 220Ω → GND &nbsp;<em>(v4.0+)</em></td></tr>
+          <tr><td>GREEN LED</td><td><code>D7</code> → 220Ω → GND &nbsp;<em>(v4.0+)</em></td></tr>
+          <tr><td>ESP8266 / ESP8266MOD</td><td>USB or 3.3V regulator</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:14px;font-size:13px;color:#868e96">
+        Pin labels D0–D8 follow the NodeMCU / Wemos D1 Mini convention
+        (D0 = GPIO16, D5 = GPIO14, D6 = GPIO12, D7 = GPIO13). The bare
+        ESP8266MOD (ESP-12) uses the same GPIO numbers — map them to your
+        breakout board's silkscreen.
+      </p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">📐 Schematic</div>
+      <div class="sch">                         ESP8266 / ESP8266MOD
+                     +---------------------------+
+    3.3V  o----------| VCC / 3V3                |
+                     |                           |
+    GND   o----------| GND              A0  o----|----+  Moisture sensor
+                     |                      (A0) |    |  (YL-69 + LM393)
+              D0 o---| GPIO16 (relay IN)         |    |  VCC o-- 3.3V
+    Relay IN  o------|                      A0   |    |  GND o-- GND
+                     |                           |    |  AOUT o-- A0
+              D5 o---| GPIO14  o--[220Ω]--[RED LED]--GND   (v4.0+)
+              D6 o---| GPIO12  o--[220Ω]--[YELLOW LED]-GND (v4.0+)
+              D7 o---| GPIO13  o--[220Ω]--[GREEN LED]--GND (v4.0+)
+                     |                           |
+                     +---------------------------+
+
+  Relay module                    Pump + external supply
+  +--------+                      +-------------------+
+  | VCC 5V |--- 5V                |  +5V/12V supply + |
+  | GND    |--- GND (common)      |        |          |
+  | IN     |--- D0                |        |          |
+  | NO     |--- pump +            |        o----[PUMP] |
+  | COM    |--- supply +          |                    |
+  +--------+                      +-------------------+
+  (JD-VCC may need its own 5V; bridge jumper if 3.3V logic)
+
+  NOTE: pump uses its OWN power supply. The relay isolates the
+  MCU from the pump's higher voltage/current. Tie the supply GND
+  to the MCU GND so the control signal has a reference.</div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">💡 LED Meaning <span style="font-weight:400;font-size:13px;color:#868e96">(v4.0)</span></div>
+      <table>
+        <thead><tr><th>LED</th><th>Meaning</th><th>Trigger</th></tr></thead>
+        <tbody>
+          <tr><td><span class="led red"></span>Red</td><td>Too dry — water needed</td><td><code>moisture &lt; threshold</code></td></tr>
+          <tr><td><span class="led yellow"></span>Yellow</td><td>Getting low</td><td><code>threshold ≤ moisture &lt; threshold + 20</code></td></tr>
+          <tr><td><span class="led green"></span>Green</td><td>Well watered</td><td><code>moisture ≥ threshold + 20</code></td></tr>
+          <tr><td><span class="led red"></span>Red blinking</td><td>Fault (pump safety error)</td><td><code>pumpSafetyError == true</code></td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:14px;font-size:13px;color:#495057">
+        LEDs are enabled by default and can be toggled from the <code>/admin</code> page.
+        The same state is exposed to Prometheus as <code>status_led</code>
+        (0=off, 1=red, 2=yellow, 3=green, 4=fault) and <code>led_enabled</code>.
+      </p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🔋 Power Notes</div>
+      <div class="note">
+        <ul>
+          <li>ESP8266 logic is 3.3V. Power the board via USB or a clean 3.3V regulator.</li>
+          <li>Relay VCC: use 5V if the module requires it; many 3.3V-capable relay modules work from the board's 3V3. Check your module's jumper.</li>
+          <li>Never power the pump from the ESP's regulator — use a separate supply (5V or 12V depending on the pump) and share only the GND.</li>
+          <li>Moisture sensor VCC can be 3.3V (recommended) to stay within ADC range.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer">Plant Monitor Wiring Reference · compatible with v2.1, test1, v3, v3.1, v4.0</div>
+  </div>
+
+</div>
+</body>
+</html>

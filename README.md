@@ -1,0 +1,125 @@
+# 🌱 Plant Monitoring & Automated Watering System
+
+A closed-loop plant monitor built on the **ESP8266 / ESP8266MOD**. It reads a
+soil-moisture sensor, drives a relay + pump to water automatically, exposes
+[Prometheus](https://prometheus.io/) metrics and a web admin UI, supports
+**remote firmware flashing over the air (OTA)**, and — since **v4.0** — shows
+real-time moisture on an **on-board 3-LED status indicator** (red / yellow /
+green) so you can check a plant at a glance without opening Grafana.
+
+## Features
+
+- **Soil moisture monitoring** via analog sensor (A0), mapped to 0–100%.
+- **Automatic watering** through a relay + pump, with a 30s cooldown between cycles.
+- **Pump safety watchdog** — hard 10s timeout that force-shuts the relay and
+  disables the pump if something misbehaves (v3.1+).
+- **Enable/disable toggle** for pump control, persisted to EEPROM (v3.1+).
+- **On-board status LEDs** — red (dry), yellow (low), green (wet), blinking red
+  on fault (v4.0+).
+- **Web admin UI** (`/admin`) — configure plant name, hostname, threshold,
+  watering duration; trigger pump; toggle pump/LED.
+- **Prometheus metrics** (`/metrics`) — moisture, pump state, thresholds,
+  counters, LED state.
+- **Remote OTA firmware flash** with a per-device hostname (v3+).
+- **EEPROM-persisted settings** (threshold, duration, names) (v3+).
+
+## Versions
+
+| Tag | Description |
+|-----|-------------|
+| [`v2.1`](../../releases/tag/v2.1) | Basic moisture reading, pump control, and web admin. |
+| [`test1`](../../releases/tag/test1) | Experimental branch (removed pump cooldown). |
+| [`v3`](../../releases/tag/v3) | Added OTA flashing + EEPROM settings + custom hostname. |
+| [`v3.1`](../../releases/tag/v3.1) | Pump safety watchdog, enable/disable toggle, redesigned UI. |
+| `main` / [`v4.0`](../../releases/tag/v4.0) | **On-board 3-LED status monitor** (red/yellow/green). |
+
+## Wiring
+
+| Component | Connection to MCU |
+|-----------|-------------------|
+| Soil moisture sensor (YL-69 + LM393) | `A0` (analog), VCC 3.3V, GND |
+| Relay module (1-channel) | `D0` (signal IN), VCC 5V, GND |
+| Water pump | Switched by relay (own supply) |
+| 🔴 Red LED | `D5` → 220Ω → GND *(v4.0+)* |
+| 🟡 Yellow LED | `D6` → 220Ω → GND *(v4.0+)* |
+| 🟢 Green LED | `D7` → 220Ω → GND *(v4.0+)* |
+| ESP8266 / ESP8266MOD | USB or 3.3V regulator |
+
+> Pin labels `D0`–`D8` follow the NodeMCU / Wemos D1 Mini convention
+> (D0 = GPIO16, D5 = GPIO14, D6 = GPIO12, D7 = GPIO13). The bare ESP8266MOD
+> (ESP-12) uses the same GPIO numbers — map them to your breakout's silkscreen.
+
+```mermaid
+graph LR
+  subgraph ESP["ESP8266 / ESP8266MOD"]
+    direction TB
+    A0["A0 · ADC"]
+    D0["D0 · GPIO16"]
+    D5["D5 · GPIO14"]
+    D6["D6 · GPIO12"]
+    D7["D7 · GPIO13"]
+    VCC["3.3V"]
+    GND["GND"]
+  end
+
+  MOIST["Soil Moisture Sensor<br/>YL-69 + LM393"]
+  RELAY["Relay Module"]
+  SUPPLY["Pump Supply<br/>5V / 12V"]
+  PUMP["Water Pump"]
+  RED["Red LED"]
+  YEL["Yellow LED"]
+  GRN["Green LED"]
+
+  MOIST -->|A0| A0
+  MOIST -->|3.3V| VCC
+  MOIST -->|GND| GND
+
+  D0 -->|IN| RELAY
+  RELAY -->|NO| PUMP
+  SUPPLY -->|COM| RELAY
+  PUMP -->|GND| GND
+
+  D5 -->|220Ω| RED --> GND
+  D6 -->|220Ω| YEL --> GND
+  D7 -->|220Ω| GRN --> GND
+```
+
+### LED meaning (v4.0+)
+
+| LED | Meaning | Trigger |
+|-----|---------|---------|
+| 🔴 Red | Too dry — water needed | `moisture < threshold` |
+| 🟡 Yellow | Getting low | `threshold ≤ moisture < threshold + 20` |
+| 🟢 Green | Well watered | `moisture ≥ threshold + 20` |
+| 🔴 Red blinking | Fault (pump safety error) | `pumpSafetyError == true` |
+
+LEDs are enabled by default and can be toggled from `/admin`. The same state is
+exposed to Prometheus as `status_led` (0=off, 1=red, 2=yellow, 3=green, 4=fault)
+and `led_enabled`.
+
+## Web interface
+
+- **`/admin`** — status overview, configuration form, pump/LED toggles.
+- **`/metrics`** — Prometheus scrape endpoint (moisture, pump state, thresholds,
+  counters, LED state). Point Grafana/Prometheus here.
+
+## Flashing
+
+Open the desired version's `.ino` in the Arduino IDE (or PlatformIO), select your
+ESP8266 board, and flash over USB. On **v3+** the device also supports **OTA**:
+after the first USB flash, subsequent uploads can be pushed over Wi-Fi to the
+device's OTA hostname (`<plantName|hostname>-<MAC>`).
+
+## Power notes
+
+- ESP8266 logic is **3.3V** — power the board via USB or a clean 3.3V regulator.
+- Relay VCC: use 5V if the module requires it; many 3.3V-capable modules work
+  from the board's 3V3. Check your module's jumper.
+- **Never power the pump from the ESP's regulator** — use a separate 5V/12V
+  supply and share only the GND so the control signal has a reference.
+- Moisture sensor VCC can be 3.3V (recommended) to stay within ADC range.
+
+---
+
+A standalone, styled version of this diagram is also available in
+[`wiring.html`](wiring.html).
