@@ -135,7 +135,7 @@ The admin UI (`/admin`) and Prometheus endpoint (`/metrics`):
 
 ## Flashing
 
-**Arduino IDE:** open `plant-monitor.ino`, select your board
+**Arduino IDE:** open `plant-monitoring.ino`, select your board
 (`Tools ▸ Board ▸ ESP8266 Boards ▸ "LOLIN(WEMOS) D1 R2 & mini"` or `"NodeMCU 1.0"`),
 set the port, and upload over USB.
 
