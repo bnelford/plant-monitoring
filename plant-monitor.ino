@@ -9,49 +9,76 @@ const char* password = "YOUR_WIFI_PASSWORD"; // Replace with your Wi-Fi password
 ESP8266WebServer server(80);
 
 // Pin definitions
-const int moisturePin = A0;                       // Analog pin for soil moisture sensor
-const int relayPin = D1;                          // Digital pin for relay control
-const int dryValue = 600;                         // Sensor value when soil is dry (in air)
-const int wetValue = 300;                         // Sensor value when soil is wet (in water)
+const int moisturePin = A0; // Analog pin for soil moisture sensor
+const int relayPin = D0; // Digital pin for relay control
+const int dryValue = 600; // Sensor value when soil is dry (in air)
+const int wetValue = 300; // Sensor value when soil is wet (in water)
 
-// EEPROM structure
+// EEPROM structure - only for configuration, not counters
 struct Settings {
   int moistureThreshold;
   unsigned long wateringDuration;
   char plantName[21]; // 20 chars + null terminator
-  char hostname[21];  // 20 chars + null terminator for custom hostname
-  unsigned long pumpActivations;
-  unsigned long pumpActiveSeconds;
+  char hostname[21]; // 20 chars + null terminator for custom hostname
+  bool pumpEnabled; // Pump control enabled state
 };
 
-// Configurable variables
-int moistureThreshold = 10;                       // Moisture percentage below which pump turns on
-unsigned long wateringDuration = 1000;            // Water for 1 second
-String plantName = "default";                     // Default plant name
-String hostname = "";                             // Custom hostname (empty means use plantName)
-unsigned long pumpActivations = 0;                // Counter for pump activations
-unsigned long pumpActiveSeconds = 0;              // Total seconds pump has been ON
-unsigned long lastPumpTime = 0;                   // Track last pump activation for cooldown
-const unsigned long pumpCooldown = 30000;         // 30-second cooldown (ms)
+// Configurable variables (saved to EEPROM)
+int moistureThreshold = 10; // Moisture percentage below which pump turns on
+unsigned long wateringDuration = 1000; // Water for 1 second
+String plantName = "default"; // Default plant name
+String hostname = ""; // Custom hostname (empty means use plantName)
+bool pumpEnabled = false; // Pump control enabled by default
+
+// Runtime counters (NOT saved to EEPROM - Prometheus handles persistence)
+unsigned long pumpActivations = 0; // Counter for pump activations (since boot)
+unsigned long pumpActiveSeconds = 0; // Total seconds pump has been ON (since boot)
+unsigned long lastPumpTime = 0; // Track last pump activation for cooldown
+const unsigned long pumpCooldown = 30000; // 30-second cooldown (ms)
+
+// Safety mechanism - pump timeout watchdog
+const unsigned long pumpSafetyTimeout = 10000; // Maximum 10 seconds for any pump operation
+bool pumpSafetyError = false; // Set to true if pump runs too long
+String safetyErrorMessage = ""; // Details about the safety error
 
 void setup() {
-  Serial.begin(115200);                           // Start Serial Monitor at 115200 baud
-  pinMode(relayPin, OUTPUT);                      // Set relay pin as output
-  digitalWrite(relayPin, HIGH);                   // Relay OFF (HIGH = off for most relay modules)
-  
+  // CRITICAL: Set relay pin FIRST before anything else to prevent spurious activation
+  pinMode(relayPin, OUTPUT);
+  digitalWrite(relayPin, HIGH); // Relay OFF (HIGH = off for most relay modules)
+  delay(100); // Let pin stabilize
+  digitalWrite(relayPin, HIGH); // Double-ensure relay is OFF
+
+  Serial.begin(115200); // Start Serial Monitor at 115200 baud
+  delay(100);
+  Serial.println("\n\n=== Plant Monitor v3.1 Starting ===");
+  Serial.print("Relay Pin (D1/GPIO5): ");
+  Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
+  Serial.print("Pump Enabled (default): ");
+  Serial.println(pumpEnabled ? "true" : "false");
+
   // Initialize EEPROM
   EEPROM.begin(sizeof(Settings));
   loadSettings();
 
+  // Force relay OFF after loading settings (in case anything changed)
+  digitalWrite(relayPin, HIGH);
+  Serial.print("After loadSettings() - Relay Pin: ");
+  Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
   // Connect to Wi-Fi
   WiFi.begin(ssid, password);
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
     Serial.print(".");
+    // Ensure relay stays OFF during WiFi connection
+    digitalWrite(relayPin, HIGH);
   }
   Serial.println("\nConnected to WiFi. IP: ");
   Serial.println(WiFi.localIP());
 
+  // Force relay OFF after WiFi connection
+  digitalWrite(relayPin, HIGH);
+  Serial.print("After WiFi connect - Relay Pin: ");
+  Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
   // Setup OTA with dynamic hostname
   String otaHostname = (hostname.length() > 0 ? hostname : plantName) + "-" + WiFi.macAddress().substring(12);
   otaHostname.replace(":", ""); // Remove colons from MAC address
@@ -79,42 +106,73 @@ void setup() {
   ArduinoOTA.begin();
   Serial.println("OTA ready, hostname: " + otaHostname);
 
+  // Force relay OFF before starting server
+  digitalWrite(relayPin, HIGH);
+  Serial.print("After OTA setup - Relay Pin: ");
+  Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
+
   // Define server endpoints
   server.on("/metrics", handleMetrics);
   server.on("/admin", HTTP_GET, handleAdminGet);
   server.on("/admin", HTTP_POST, handleAdminPost);
   server.begin();
   Serial.println("Server started");
+
+  // FINAL relay check before entering main loop
+  digitalWrite(relayPin, HIGH);
+  Serial.println("\n=== SETUP COMPLETE ===");
+  Serial.print("FINAL Relay Pin State: ");
+  Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH) - SAFE" : "ON (LOW) - DANGER!");
+  Serial.print("Pump Control Enabled: ");
+  Serial.println(pumpEnabled ? "YES" : "NO");
+  Serial.println("======================\n");
 }
 
 void loop() {
   ArduinoOTA.handle(); // Handle OTA updates
   server.handleClient();
-  
-  int moisture = readMoisture();                  // Read moisture sensor
 
-  Serial.print("Soil Moisture: ");                // Print moisture level to Serial Monitor
+  int moisture = readMoisture(); // Read moisture sensor
+
+  // Detailed debug output
+  Serial.print("Soil Moisture: "); // Print moisture level to Serial Monitor
   Serial.print(moisture);
-  Serial.println("%");
+  Serial.print("% | Threshold: ");
+  Serial.print(moistureThreshold);
+  Serial.print("% | Pump Control: ");
+  Serial.print(pumpEnabled ? "ENABLED" : "DISABLED");
+  Serial.print(" | Relay Pin: ");
+  Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW)");
 
-  // Control Pump (Automatic)
-  if (moisture < moistureThreshold) {
-    unsigned long currentTime = millis();
-    if (currentTime - lastPumpTime >= pumpCooldown) {
-      digitalWrite(relayPin, LOW);                // Turn ON pump (LOW activates relay)
-      pumpActivations++;
-      unsigned long startTime = millis();
-      Serial.println("Pump ON, Activations: " + String(pumpActivations));
-      delay(wateringDuration);                    // Water for specified duration
-      digitalWrite(relayPin, HIGH);               // Pump OFF
-      lastPumpTime = millis();
-      unsigned long duration = (lastPumpTime - startTime) / 1000;
-      pumpActiveSeconds += duration;              // Increment runtime counter
-      Serial.println("Pump OFF, Total Active Seconds: " + String(pumpActiveSeconds));
-      saveSettings();                            // Save updated counters
+  // Safety check: Force relay OFF if pump control is disabled or safety error
+  if (!pumpEnabled || pumpSafetyError) {
+    if (digitalRead(relayPin) == LOW) {
+      digitalWrite(relayPin, HIGH);
+      Serial.println("!!! WARNING: Relay was ON when pump disabled - forcing OFF !!!");
     }
   }
 
+  // Control Pump (Automatic) with safety checks
+  if (pumpEnabled && !pumpSafetyError && moisture < moistureThreshold) {
+    unsigned long currentTime = millis();
+    if (currentTime - lastPumpTime >= pumpCooldown) {
+      pumpActivations++;
+      Serial.println("Pump ON (auto), Activations: " + String(pumpActivations));
+      unsigned long startTime = millis();
+
+      bool success = runPumpSafely(wateringDuration);
+
+      if (success) {
+        lastPumpTime = millis();
+        unsigned long duration = (lastPumpTime - startTime) / 1000;
+        pumpActiveSeconds += duration;
+        Serial.println("Pump OFF (auto), Total Active Seconds: " + String(pumpActiveSeconds));
+      } else {
+        // Safety error occurred - pump is now disabled
+        Serial.println("!!! AUTOMATIC PUMP OPERATION ABORTED - SAFETY ERROR !!!");
+      }
+    }
+  }
   delay(1000); // Check every 1 second
 }
 
@@ -122,6 +180,46 @@ int readMoisture() {
   int sensorValue = analogRead(moisturePin);
   int moisturePercentage = map(sensorValue, dryValue, wetValue, 0, 100);
   return constrain(moisturePercentage, 0, 100);
+}
+
+// Safe pump operation with timeout protection
+bool runPumpSafely(unsigned long duration) {
+  if (pumpSafetyError) {
+    Serial.println("SAFETY ERROR: Pump operation blocked due to previous timeout");
+    return false;
+  }
+
+  if (duration > pumpSafetyTimeout) {
+    Serial.println("SAFETY ERROR: Requested duration exceeds safety limit");
+    pumpSafetyError = true;
+    safetyErrorMessage = "Requested duration (" + String(duration) + "ms) exceeds 10s safety limit";
+    return false;
+  }
+
+  digitalWrite(relayPin, LOW); // Pump ON
+  unsigned long startTime = millis();
+  unsigned long elapsed = 0;
+
+  // Monitor pump runtime with safety timeout
+  while (elapsed < duration) {
+    if (elapsed > pumpSafetyTimeout) {
+      // SAFETY TIMEOUT TRIGGERED
+      digitalWrite(relayPin, HIGH); // EMERGENCY SHUTOFF
+      pumpSafetyError = true;
+      safetyErrorMessage = "EMERGENCY SHUTOFF: Pump ran for " + String(elapsed) + "ms (exceeded 10s limit). Check connections!";
+      Serial.println("!!! " + safetyErrorMessage);
+      return false;
+    }
+
+    // Allow other operations to continue
+    ArduinoOTA.handle();
+    server.handleClient();
+    delay(100); // Check every 100ms
+    elapsed = millis() - startTime;
+  }
+
+  digitalWrite(relayPin, HIGH); // Pump OFF normally
+  return true;
 }
 
 void loadSettings() {
@@ -139,9 +237,16 @@ void loadSettings() {
   if (strlen(settings.hostname) > 0 && strlen(settings.hostname) <= 20) {
     hostname = String(settings.hostname);
   }
-  pumpActivations = settings.pumpActivations;
-  pumpActiveSeconds = settings.pumpActiveSeconds;
+  // Load pumpEnabled from EEPROM (will be false by default if struct is uninitialized)
+  // Uncomment the line below if you want to restore saved state:
+  // pumpEnabled = settings.pumpEnabled;
+
+  // Counters always start at 0 on boot - Prometheus tracks historical data
+  pumpActivations = 0;
+  pumpActiveSeconds = 0;
+
   Serial.println("Settings loaded from EEPROM");
+  Serial.println("Pump Control: " + String(pumpEnabled ? "Enabled" : "Disabled"));
 }
 
 void saveSettings() {
@@ -152,8 +257,8 @@ void saveSettings() {
   settings.plantName[sizeof(settings.plantName) - 1] = '\0'; // Ensure null termination
   strncpy(settings.hostname, hostname.c_str(), sizeof(settings.hostname) - 1);
   settings.hostname[sizeof(settings.hostname) - 1] = '\0'; // Ensure null termination
-  settings.pumpActivations = pumpActivations;
-  settings.pumpActiveSeconds = pumpActiveSeconds;
+  settings.pumpEnabled = pumpEnabled; // Save pump enabled state
+  // Note: counters are NOT saved - Prometheus tracks them
   EEPROM.put(0, settings);
   EEPROM.commit();
   Serial.println("Settings saved to EEPROM");
@@ -164,13 +269,11 @@ void handleMetrics() {
   String macSuffix = WiFi.macAddress().substring(12);
   macSuffix.replace(":", ""); // Remove colons
   String otaHostname = (hostname.length() > 0 ? hostname : plantName) + "-" + macSuffix;
-
   String response = "";
   // Metadata as comments (not scraped by Prometheus)
   response += "# Plant Name: " + plantName + "\n";
   response += "# IP Address: " + WiFi.localIP().toString() + "\n";
   response += "# OTA Hostname: " + otaHostname + "\n";
-
   response += "# HELP soil_moisture_percentage Soil moisture level in percent\n";
   response += "# TYPE soil_moisture_percentage gauge\n";
   response += "soil_moisture_percentage " + String(moisture) + "\n";
@@ -180,13 +283,15 @@ void handleMetrics() {
   response += "# HELP current_threshold_percentage Soil moisture threshold in percent\n";
   response += "# TYPE current_threshold_percentage gauge\n";
   response += "current_threshold_percentage " + String(moistureThreshold) + "\n";
-  response += "# HELP pump_activations_total Total number of pump activations\n";
+  response += "# HELP pump_activations_total Total number of pump activations (since boot - use Prometheus for historical totals)\n";
   response += "# TYPE pump_activations_total counter\n";
   response += "pump_activations_total " + String(pumpActivations) + "\n";
-  response += "# HELP pump_active_seconds_total Total seconds the pump has been active\n";
+  response += "# HELP pump_active_seconds_total Total seconds the pump has been active (since boot - use Prometheus for historical totals)\n";
   response += "# TYPE pump_active_seconds_total counter\n";
   response += "pump_active_seconds_total " + String(pumpActiveSeconds) + "\n";
-
+  response += "# HELP pump_enabled Pump enabled state (1 = enabled, 0 = disabled)\n";
+  response += "# TYPE pump_enabled gauge\n";
+  response += "pump_enabled " + String(pumpEnabled ? 1 : 0) + "\n"; // Expose pump enabled state
   server.send(200, "text/plain", response);
 }
 
@@ -194,52 +299,122 @@ void handleAdminGet() {
   String macSuffix = WiFi.macAddress().substring(12);
   macSuffix.replace(":", ""); // Remove colons
   String otaHostname = (hostname.length() > 0 ? hostname : plantName) + "-" + macSuffix;
+  String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>";
+  html += "<title>" + String(plantName) + " Monitor</title>";
+  html += "<style>*{margin:0;padding:0;box-sizing:border-box}";
+  html += "body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;padding:20px}";
+  html += ".card{background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.1);max-width:600px;margin:0 auto 20px;overflow:hidden}";
+  html += ".header{background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;padding:24px;text-align:center}";
+  html += ".header h1{font-size:24px;font-weight:600;margin-bottom:4px}";
+  html += ".header p{opacity:.9;font-size:14px}";
+  html += ".section{padding:24px}";
+  html += ".section-title{font-size:18px;font-weight:600;color:#333;margin-bottom:16px;display:flex;align-items:center}";
+  html += ".status-grid{display:grid;gap:12px}";
+  html += ".status-item{display:flex;justify-content:space-between;align-items:center;padding:12px;background:#f8f9fa;border-radius:8px;transition:.2s}";
+  html += ".status-item:hover{background:#f1f3f5}";
+  html += ".status-label{font-weight:500;color:#495057}";
+  html += ".badge{padding:4px 12px;border-radius:12px;font-size:13px;font-weight:500}";
+  html += ".ok{background:#d3f9d8;color:#2b8a3e}";
+  html += ".warn{background:#ffe8cc;color:#e8590c}";
+  html += ".error{background:#ffe0e0;color:#c92a2a}";
+  html += ".info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}";
+  html += ".info-item{background:#f8f9fa;padding:12px;border-radius:8px;text-align:center}";
+  html += ".info-label{font-size:12px;color:#868e96;margin-bottom:4px}";
+  html += ".info-value{font-size:16px;font-weight:600;color:#212529}";
+  html += "label{display:block;font-size:14px;font-weight:500;color:#495057;margin:16px 0 8px}";
+  html += "input{width:100%;padding:10px;border:2px solid #e9ecef;border-radius:8px;font-size:14px;transition:.2s}";
+  html += "input:focus{outline:none;border-color:#667eea}";
+  html += ".btn-group{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:20px}";
+  html += "button{padding:12px;border:none;border-radius:8px;font-size:14px;font-weight:500;cursor:pointer;transition:.2s}";
+  html += ".btn-primary{background:#667eea;color:#fff}.btn-primary:hover{background:#5568d3}";
+  html += ".btn-danger{background:#fa5252;color:#fff}.btn-danger:hover{background:#e03131}";
+  html += ".btn-info{background:#4dabf7;color:#fff}.btn-info:hover{background:#339af0}";
+  html += ".btn-warning{background:#ff922b;color:#fff}.btn-warning:hover{background:#fd7e14}";
+  html += ".footer{text-align:center;padding:16px;background:#f8f9fa;font-size:13px;color:#868e96}";
+  html += ".footer a{color:#667eea;text-decoration:none}";
+  html += ".alert{background:#ffe0e0;color:#c92a2a;padding:16px;margin:20px;border-left:4px solid #c92a2a;border-radius:8px}";
+  html += ".alert strong{display:block;margin-bottom:8px;font-size:16px}</style></head><body>";
+  html += "<div class='card'><div class='header'><h1>🌱 " + String(plantName) + "</h1><p>" + otaHostname + "</p></div>";
 
-  String html = "<!DOCTYPE html><html><head><title>" + String(plantName) + " Monitor Admin</title>";
-  html += "<style>body { font-family: Arial; margin: 20px; }";
-  html += ".container { max-width: 600px; margin: auto; }";
-  html += "h1 { text-align: center; }";
-  html += "label { display: block; margin: 10px 0 5px; }";
-  html += "input { width: 100%; padding: 8px; margin-bottom: 10px; }";
-  html += "button { padding: 10px 20px; background: #4CAF50; color: white; border: none; cursor: pointer; }";
-  html += "button:hover { background: #45a049; }";
-  html += "button[name='resetCounter'] { background: #f44336; }";
-  html += "button[name='resetCounter']:hover { background: #d32f2f; }";
-  html += "button[name='triggerPump'] { background: #2196F3; }";
-  html += "button[name='triggerPump']:hover { background: #1976D2; }";
-  html += "</style></head><body>";
-  html += "<div class='container'>";
-  html += "<h1>" + String(plantName) + " Monitor Admin</h1>";
-  html += "<h3>Current Settings</h3>";
-  html += "<p>Plant Name: " + String(plantName) + "</p>";
-  html += "<p>Hostname: " + (hostname.length() > 0 ? hostname : "Using Plant Name (" + plantName + ")") + "</p>";
-  html += "<p>OTA Hostname: " + otaHostname + "</p>";
-  html += "<p>IP Address: " + WiFi.localIP().toString() + "</p>";
-  html += "<p>Moisture Threshold: " + String(moistureThreshold) + "%</p>";
-  html += "<p>Watering Duration: " + String(wateringDuration) + "ms</p>";
-  html += "<h3>Update Settings</h3>";
+  // Safety Error Alert (if any)
+  if (pumpSafetyError) {
+    html += "<div class='alert'><strong>⚠️ SAFETY ERROR</strong>" + safetyErrorMessage + "<br><br><strong>PUMP DISABLED.</strong> Reboot device to clear error.</div>";
+  }
+
+  // System Status Section
+  html += "<div class='section'><div class='section-title'>System Status</div><div class='status-grid'>";
+
+  // WiFi Status
+  html += "<div class='status-item'><span class='status-label'>WiFi</span>";
+  html += "<span class='badge ok'>" + String(WiFi.RSSI()) + " dBm</span></div>";
+
+  // Moisture Sensor Status
+  int sensorRaw = analogRead(moisturePin);
+  int currentMoisture = readMoisture();
+  html += "<div class='status-item'><span class='status-label'>Moisture</span>";
+  if (sensorRaw < 1000 && sensorRaw > 50) {
+    html += "<span class='badge ok'>" + String(currentMoisture) + "%</span>";
+  } else {
+    html += "<span class='badge error'>Disconnected</span>";
+  }
+  html += "</div>";
+
+  // Relay/Pump Status
+  html += "<div class='status-item'><span class='status-label'>Pump</span>";
+  bool relayPhysicallyOn = digitalRead(relayPin) == LOW;
+  if (pumpSafetyError) {
+    html += "<span class='badge error'>SAFETY ERROR</span>";
+  } else if (!pumpEnabled) {
+    html += "<span class='badge error'>Disabled</span>";
+  } else if (relayPhysicallyOn) {
+    html += "<span class='badge warn'>Active</span>";
+  } else {
+    html += "<span class='badge ok'>Ready</span>";
+  }
+  html += "</div>";
+
+  // Uptime
+  unsigned long uptime = millis() / 1000;
+  unsigned long days = uptime / 86400;
+  unsigned long hours = (uptime % 86400) / 3600;
+  unsigned long minutes = (uptime % 3600) / 60;
+  html += "<div class='status-item'><span class='status-label'>Uptime</span>";
+  html += "<span class='badge ok'>" + String(days) + "d " + String(hours) + "h " + String(minutes) + "m</span></div>";
+
+  html += "</div></div>";
+
+  // Device Info
+  html += "<div class='section'><div class='section-title'>Device Info</div><div class='info-grid'>";
+  html += "<div class='info-item'><div class='info-label'>IP Address</div><div class='info-value'>" + WiFi.localIP().toString() + "</div></div>";
+  html += "<div class='info-item'><div class='info-label'>MAC Address</div><div class='info-value'>" + WiFi.macAddress().substring(9) + "</div></div>";
+  html += "<div class='info-item'><div class='info-label'>Threshold</div><div class='info-value'>" + String(moistureThreshold) + "%</div></div>";
+  html += "<div class='info-item'><div class='info-label'>Duration</div><div class='info-value'>" + String(wateringDuration / 1000) + "s</div></div>";
+  html += "</div></div>";
+
+  // Settings Form
+  html += "<div class='section'><div class='section-title'>Configuration</div>";
   html += "<form action='/admin' method='POST'>";
-  html += "<label for='plantName'>Update Plant Name (max 20 characters):</label>";
-  html += "<input type='text' name='plantName' value='" + String(plantName) + "' maxlength='20'>";
-  html += "<label for='hostname'>Update Hostname (max 20 characters, alphanumeric and underscores, optional):</label>";
-  html += "<input type='text' name='hostname' value='" + hostname + "' maxlength='20' pattern='[a-zA-Z0-9_]*'>";
-  html += "<label for='moistureThreshold'>Moisture Threshold (0-100%):</label>";
-  html += "<input type='number' name='moistureThreshold' value='" + String(moistureThreshold) + "' min='0' max='100'>";
-  html += "<label for='wateringDuration'>Watering Duration (1000-30000ms):</label>";
-  html += "<input type='number' name='wateringDuration' value='" + String(wateringDuration) + "' min='1000' max='30000'>";
-  html += "<button type='submit' name='update'>Update</button>";
-  html += "<button type='submit' name='resetCounter'>Reset Counter</button>";
-  html += "<button type='submit' name='triggerPump'>Trigger Pump</button>";
-  html += "</form>";
-  html += "<a href='/metrics'>Metrics</a></div></body></html>";
+  html += "<label>Plant Name</label><input type='text' name='plantName' value='" + String(plantName) + "' maxlength='20'>";
+  html += "<label>Hostname (optional)</label><input type='text' name='hostname' value='" + hostname + "' maxlength='20' pattern='[a-zA-Z0-9_]*' placeholder='Leave empty to use plant name'>";
+  html += "<label>Moisture Threshold (%)</label><input type='number' name='moistureThreshold' value='" + String(moistureThreshold) + "' min='0' max='100'>";
+  html += "<label>Watering Duration (ms)</label><input type='number' name='wateringDuration' value='" + String(wateringDuration) + "' min='1000' max='30000'>";
+  html += "<div class='btn-group'>";
+  html += "<button class='btn-primary' type='submit' name='update'>Save Settings</button>";
+  html += "<button class='btn-warning' type='submit' name='togglePumpEnable'>" + String(pumpEnabled ? "Disable Pump" : "Enable Pump") + "</button>";
+  html += "<button class='btn-info' type='submit' name='triggerPump'>Trigger Pump</button>";
+  html += "<button class='btn-danger' type='submit' name='resetCounter'>Reset Counters</button>";
+  html += "</div></form></div>";
 
+  // Footer
+  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v3.1</div>";
+  html += "</div></body></html>";
   server.send(200, "text/html", html);
 }
 
 void handleAdminPost() {
   String response = "";
   bool updated = false;
-  
+
   // Handle Update (plantName, hostname, moistureThreshold, wateringDuration)
   if (server.hasArg("update")) {
     if (server.hasArg("plantName")) {
@@ -252,7 +427,6 @@ void handleAdminPost() {
         response += "Invalid plantName (must be 1-20 characters)<br>";
       }
     }
-
     if (server.hasArg("hostname")) {
       String newHostname = server.arg("hostname");
       // Validate hostname: 0-20 characters, alphanumeric and underscores only (empty allowed)
@@ -278,7 +452,7 @@ void handleAdminPost() {
         response += "Invalid hostname (must be 0-20 characters, no spaces)<br>";
       }
     }
-  
+
     if (server.hasArg("moistureThreshold")) {
       int newThreshold = server.arg("moistureThreshold").toInt();
       if (newThreshold >= 0 && newThreshold <= 100) {
@@ -289,7 +463,7 @@ void handleAdminPost() {
         response += "Invalid moistureThreshold (must be 0-100)<br>";
       }
     }
-  
+
     if (server.hasArg("wateringDuration")) {
       unsigned long newDuration = server.arg("wateringDuration").toInt();
       if (newDuration >= 1000 && newDuration <= 30000) {
@@ -300,7 +474,7 @@ void handleAdminPost() {
         response += "Invalid wateringDuration (must be 1000-30000 ms)<br>";
       }
     }
-    
+
     if (updated) {
       saveSettings(); // Save updated settings to EEPROM
       // Update OTA hostname dynamically
@@ -313,50 +487,73 @@ void handleAdminPost() {
       Serial.println("Admin update: " + response);
     }
   }
-  
-  // Handle Reset Counter
+
+  // Handle Reset Counter (resets in-memory counters only)
   if (server.hasArg("resetCounter")) {
     pumpActivations = 0;
     pumpActiveSeconds = 0;
-    saveSettings(); // Save reset counters to EEPROM
-    response += "Reset pump counters to zero<br>";
+    // No EEPROM write needed - counters are runtime only
+    response += "Reset pump counters to zero (session only)<br>";
     updated = true;
-    Serial.println("Admin action: Reset pump counters");
+    Serial.println("Admin action: Reset pump counters (session only)");
   }
-  
-  // Handle Trigger Pump
+
+  // Handle Trigger Pump with safety checks
   if (server.hasArg("triggerPump")) {
-    unsigned long currentTime = millis();
-    if (currentTime - lastPumpTime >= pumpCooldown) {
-      digitalWrite(relayPin, LOW); // Pump ON
-      pumpActivations++;
-      unsigned long startTime = millis();
-      Serial.println("Manual Pump ON, Activations: " + String(pumpActivations));
-      
-      delay(wateringDuration);
-      
-      digitalWrite(relayPin, HIGH); // Pump OFF
-      lastPumpTime = millis();
-      unsigned long duration = (lastPumpTime - startTime) / 1000;
-      pumpActiveSeconds += duration;
-      saveSettings(); // Save updated counters
-      response += "Manually triggered pump for " + String(wateringDuration) + "ms<br>";
-      updated = true;
-      Serial.println("Admin action: Manual Pump OFF, Total Active Seconds: " + String(pumpActiveSeconds));
+    if (pumpSafetyError) {
+      response += "SAFETY ERROR: Pump disabled due to timeout. Reboot device to clear error.<br>";
+    } else if (!pumpEnabled) {
+      response += "Pump is disabled. Enable it to trigger manually.<br>";
     } else {
-      response += "Pump on cooldown, try again in " + String((pumpCooldown - (currentTime - lastPumpTime)) / 1000) + " seconds<br>";
+      unsigned long currentTime = millis();
+      if (currentTime - lastPumpTime >= pumpCooldown) {
+        pumpActivations++;
+        unsigned long startTime = millis();
+        Serial.println("Manual Pump ON, Activations: " + String(pumpActivations));
+
+        bool success = runPumpSafely(wateringDuration);
+
+        if (success) {
+          lastPumpTime = millis();
+          unsigned long duration = (lastPumpTime - startTime) / 1000;
+          pumpActiveSeconds += duration;
+          response += "Successfully triggered pump for " + String(wateringDuration) + "ms<br>";
+          updated = true;
+          Serial.println("Admin action: Manual Pump OFF, Total Active Seconds: " + String(pumpActiveSeconds));
+        } else {
+          response += "SAFETY ERROR: " + safetyErrorMessage + "<br>";
+          updated = true;
+        }
+      } else {
+        response += "Pump on cooldown, try again in " + String((pumpCooldown - (currentTime - lastPumpTime)) / 1000) + " seconds<br>";
+      }
     }
   }
-  
-  // Respond with HTML
-  String html = "<!DOCTYPE html><html><head><title>Plant Monitor Admin</title>";
-  html += "<style>body { font-family: Arial; margin: 20px; text-align: center; }";
-  html += "a { color: #4CAF50; }</style></head><body>";
-  if (!updated && response == "") {
-    html += "<h3>No valid parameters provided</h3>";
-  } else {
-    html += "<h3>Action Result</h3><p>" + response + "</p>";
+
+  // Handle Toggle Pump Enable
+  if (server.hasArg("togglePumpEnable")) {
+    pumpEnabled = !pumpEnabled; // Toggle the state
+    digitalWrite(relayPin, HIGH); // Ensure pump is OFF when toggling
+    saveSettings(); // Save updated state
+    response += "Pump control " + String(pumpEnabled ? "enabled" : "disabled") + "<br>";
+    updated = true;
+    Serial.println("Admin action: Pump control " + String(pumpEnabled ? "enabled" : "disabled"));
   }
-  html += "<a href='/admin'>Back to Admin</a>";
+
+  // Respond with styled HTML
+  String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'>";
+  html += "<title>Action Result</title>";
+  html += "<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}";
+  html += ".card{background:#fff;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,.1);max-width:500px;padding:32px;text-align:center}";
+  html += "h2{color:#333;margin-bottom:16px}";
+  html += ".msg{background:#f8f9fa;padding:16px;border-radius:8px;margin:20px 0;color:#495057;line-height:1.6}";
+  html += "a{display:inline-block;margin-top:20px;padding:12px 24px;background:#667eea;color:#fff;text-decoration:none;border-radius:8px;font-weight:500}";
+  html += "a:hover{background:#5568d3}</style></head><body><div class='card'>";
+  if (!updated && response == "") {
+    html += "<h2>⚠️ No Action</h2><div class='msg'>No valid parameters provided</div>";
+  } else {
+    html += "<h2>✓ Success</h2><div class='msg'>" + response + "</div>";
+  }
+  html += "<a href='/admin'>← Back to Admin</a></div></body></html>";
   server.send(updated ? 200 : 400, "text/html", html);
 }
