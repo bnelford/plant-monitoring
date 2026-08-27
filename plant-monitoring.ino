@@ -72,7 +72,7 @@ void setup() {
 
   Serial.begin(115200); // Start Serial Monitor at 115200 baud
   delay(100);
-  Serial.println("\n\n=== Plant Monitor v4.0 Starting ===");
+  Serial.println("\n\n=== Plant Monitor v4.1 Starting ===");
   Serial.print("Relay Pin (D0/GPIO16): ");
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
   Serial.print("Pump Enabled (default): ");
@@ -450,6 +450,9 @@ void handleAdminGet() {
   html += ".led-dot.red{background:#fa5252;box-shadow:0 0 8px #fa5252}";
   html += ".led-dot.yellow{background:#ffd43b;box-shadow:0 0 8px #ffd43b}";
   html += ".led-dot.green{background:#51cf66;box-shadow:0 0 8px #51cf66}";
+  html += "@keyframes ledblink{0%,49%{opacity:1}50%,100%{opacity:.15}}";
+  html += ".led-dot.blink{animation:ledblink 1s steps(1,end) infinite}";
+  html += ".led-dot.blink-fast{animation:ledblink .5s steps(1,end) infinite}";
   html += ".info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}";
   html += ".info-item{background:#f8f9fa;padding:12px;border-radius:8px;text-align:center}";
   html += ".info-label{font-size:12px;color:#868e96;margin-bottom:4px}";
@@ -514,11 +517,11 @@ void handleAdminGet() {
   if (!ledEnabled) {
     html += "<span class='badge error'>Disabled</span>";
   } else if (ledState == 6) {
-    html += "<span class='led-dot red'></span><span class='led-dot yellow'></span><span class='badge error'>Fault (yellow+red blinking)</span>";
+    html += "<span class='led-dot red blink-fast'></span><span class='led-dot yellow blink-fast'></span><span class='badge error'>Fault (yellow+red blinking)</span>";
   } else if (ledState == 5) {
-    html += "<span class='led-dot red'></span><span class='badge error'>Severely under (red blinking)</span>";
+    html += "<span class='led-dot red blink'></span><span class='badge error'>Severely under (red blinking)</span>";
   } else if (ledState == 4) {
-    html += "<span class='led-dot yellow'></span><span class='badge warn'>Mildly under (yellow blinking)</span>";
+    html += "<span class='led-dot yellow blink'></span><span class='badge warn'>Mildly under (yellow blinking)</span>";
   } else if (ledState == 3) {
     html += "<span class='led-dot red'></span><span class='badge error'>Severely over (red solid)</span>";
   } else if (ledState == 2) {
@@ -572,7 +575,7 @@ void handleAdminGet() {
   html += "</div></form></div>";
 
   // Footer
-  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v4.0</div>";
+  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v4.1</div>";
   html += "</div></body></html>";
   server.send(200, "text/html", html);
 }

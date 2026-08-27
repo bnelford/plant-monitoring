@@ -36,7 +36,8 @@ green) so you can check a plant at a glance without opening Grafana.
 | [`test1`](../../releases/tag/test1) | Experimental branch (removed pump cooldown). |
 | [`v3`](../../releases/tag/v3) | Added OTA flashing + EEPROM settings + custom hostname. |
 | [`v3.1`](../../releases/tag/v3.1) | Pump safety watchdog, enable/disable toggle, redesigned UI. |
-| `main` / [`v4.0`](../../releases/tag/v4.0) | **On-board 3-LED status monitor** (red/yellow/green). |
+| [`v4.1`](../../releases/tag/v4.1) | Expanded 6-state LED (solid over/under, 1 Hz under-blink, 2 Hz fault), Wi-Fi auto-reconnect, EEPROM calibration, animated admin LED. |
+| `main` / [`v4.0`](../../releases/tag/v4.0) | **On-board 3-LED status monitor** (red/yellow/green). `main` currently tracks v4.1. |
 
 ## Wiring
 
@@ -105,6 +106,11 @@ be) happening. Bands: `greenLo = threshold + tolerance`,
 `greenHi = threshold + ledBandWidth + tolerance`, `overHi = greenHi + tolerance`
 (defaults with `ledBandWidth = 20`, `targetTolerance = 10`: good `threshold+10…threshold+30`,
 mild-over `threshold+30…threshold+40`, severe-over `> threshold+40`).
+
+On the **admin page** the status dot mirrors the real LED: solid states show a steady
+dot, under-watered blink states animate at 1 Hz (yellow then red), and a pump-safety
+fault blinks both yellow and red at 2 Hz. The label text always states the exact
+state (e.g. "Mildly under (yellow blinking)").
 
 LEDs are enabled by default and can be toggled from `/admin`. The same state is
 exposed to Prometheus as `status_led` (0=off, 1=red, 2=yellow, 3=green, 4=fault)

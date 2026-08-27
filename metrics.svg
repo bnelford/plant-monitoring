@@ -32,9 +32,9 @@
     <text x="56" y="406" fill="#9399b2"># HELP pump_activations_total Total number of pump activations</text>
     <text x="56" y="426" fill="#9399b2"># TYPE pump_activations_total counter</text>
     <text x="56" y="448" fill="#a6e3a1">pump_activations_total 17</text>
-    <text x="56" y="478" fill="#9399b2"># HELP status_led On-board LED state (0=off,1=red,2=yellow,3=green,4=fault)</text>
+    <text x="56" y="478" fill="#9399b2"># HELP status_led On-board LED state (0=off,1=green solid,2=yellow solid,3=red solid,4=yellow blink,5=red blink,6=fault)</text>
     <text x="56" y="498" fill="#9399b2"># TYPE status_led gauge</text>
-    <text x="56" y="520" fill="#a6e3a1">status_led 3</text>
+    <text x="56" y="520" fill="#a6e3a1">status_led 1</text>
     <text x="56" y="552" fill="#f9e2af"># Scrape with Prometheus / visualize in Grafana</text>
   </g>
 </svg>
