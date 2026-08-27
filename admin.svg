@@ -99,7 +99,7 @@
     <text x="50" y="900" font-size="14" fill="#212529">Monstera</text>
 
     <text x="36" y="940">Hostname (optional)</text>
-    <rect x="36" y="950" width="688" height="38" rx="8" fill="#ffffff" stroke="#e9ecef"/>
+    <rect x="36" y="950" width="688" height="38" rx="8" fill="#ffffff" stroke="#e9ecef"><title>Naming convention: letters, numbers and underscores only (no spaces), max 20 characters. Used as the OTA hostname; if blank it falls back to the plant name. Final device name: host-MAC or plant-MAC.</title></rect>
     <text x="50" y="974" font-size="14" fill="#adb5bd">Leave empty to use plant name</text>
 
     <text x="36" y="1010">Moisture Threshold (%)</text>

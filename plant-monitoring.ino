@@ -603,7 +603,7 @@ void handleAdminGet() {
   html += "<div class='section'><div class='section-title'>Configuration</div>";
   html += "<form action='/admin' method='POST'>";
   html += "<label>Plant Name</label><input type='text' name='plantName' value='" + String(plantName) + "' maxlength='20'>";
-  html += "<label>Hostname (optional)</label><input type='text' name='hostname' value='" + hostname + "' maxlength='20' pattern='[a-zA-Z0-9_]*' placeholder='Leave empty to use plant name'>";
+  html += "<label>Hostname (optional)</label><input type='text' name='hostname' value='" + hostname + "' maxlength='20' pattern='[a-zA-Z0-9_]*' placeholder='Leave empty to use plant name' title='Naming convention: letters, numbers and underscores only (no spaces), max 20 characters. Used as the OTA hostname; if blank it falls back to the plant name. Final device name: host-MAC or plant-MAC.'>";
   html += "<label>Moisture Threshold (%)</label><input type='number' name='moistureThreshold' value='" + String(moistureThreshold) + "' min='0' max='100'>";
   html += "<label>Watering Duration (ms)</label><input type='number' name='wateringDuration' value='" + String(wateringDuration) + "' min='1000' max='30000'>";
   html += "<label>Sensor Calibration — Dry reading (in air)</label><input type='number' name='dryValue' value='" + String(dryValue) + "' min='0' max='1024'>";
