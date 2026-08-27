@@ -109,10 +109,12 @@
       <table>
         <thead><tr><th>LED</th><th>Meaning</th><th>Trigger</th></tr></thead>
         <tbody>
-          <tr><td><span class="led green"></span>Green (solid)</td><td>Good target band, or overwatered (no action)</td><td><code>moisture ≥ threshold + tolerance</code></td></tr>
-          <tr><td><span class="led yellow"></span>Yellow (blink)</td><td>Mildly under-watered</td><td><code>threshold ≤ moisture &lt; threshold + tolerance</code></td></tr>
-          <tr><td><span class="led red"></span>Red (blink)</td><td>Severely under-watered (pump runs)</td><td><code>moisture &lt; threshold</code></td></tr>
-          <tr><td><span class="led red"></span>Red (blink)</td><td>Fault (pump safety error)</td><td><code>pumpSafetyError == true</code></td></tr>
+          <tr><td><span class="led green"></span>Green (solid)</td><td>Within target band — ideal</td><td><code>greenLo ≤ m ≤ greenHi</code></td></tr>
+          <tr><td><span class="led yellow"></span>Yellow (solid)</td><td>Mildly over-watered</td><td><code>greenHi &lt; m ≤ overHi</code></td></tr>
+          <tr><td><span class="led red"></span>Red (solid)</td><td>Severely over-watered</td><td><code>m &gt; overHi</code></td></tr>
+          <tr><td><span class="led yellow"></span>Yellow (blink)</td><td>Mildly under-watered</td><td><code>threshold ≤ m &lt; greenLo</code></td></tr>
+          <tr><td><span class="led red"></span>Red (blink)</td><td>Severely under-watered (pump runs)</td><td><code>m &lt; threshold</code></td></tr>
+          <tr><td><span class="led red"></span><span class="led yellow"></span>Both (blink)</td><td>Pump safety fault</td><td><code>pumpSafetyError == true</code></td></tr>
         </tbody>
       </table>
       <p style="margin-top:14px;font-size:13px;color:#495057">

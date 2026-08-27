@@ -14,9 +14,9 @@ green) so you can check a plant at a glance without opening Grafana.
 - **Pump safety watchdog** — hard 10s timeout that force-shuts the relay and
   disables the pump if something misbehaves (v3.1+).
 - **Enable/disable toggle** for pump control, persisted to EEPROM (v3.1+).
-- **On-board status LEDs** — solid green when in the good/over-watered target band
-  (no action), yellow blinking when mildly under-watered, red blinking when severely
-  under-watered or on a pump fault (v4.0+).
+- **On-board status LEDs** — solid green = ideal target band; solid yellow/red =
+  mildly/severely over-watered; blinking yellow/red (1 Hz) = mildly/severely
+  under-watered; yellow+red blink (2 Hz) on a pump fault (v4.0+).
 - **Web admin UI** (`/admin`) — configure plant name, hostname, threshold,
   watering duration; trigger pump; toggle pump/LED.
 - **Prometheus metrics** (`/metrics`) — moisture, pump state, thresholds,
@@ -93,14 +93,18 @@ graph LR
 
 | LED | Meaning | Trigger |
 |-----|---------|---------|
-| 🟢 Green (solid) | Good target band — or overwatered (no action needed) | `moisture ≥ threshold + tolerance` |
-| 🟡 Yellow (blinking, 1 Hz) | Mildly under-watered | `threshold ≤ moisture < threshold + tolerance` |
-| 🔴 Red (blinking, 1 Hz) | Severely under-watered (pump runs) | `moisture < threshold` |
-| 🔴 Red (blinking) | Fault (pump safety error) | `pumpSafetyError == true` |
+| 🟢 Green (solid) | Within target band — ideal | `greenLo ≤ m ≤ greenHi` |
+| 🟡 Yellow (solid) | Mildly over-watered | `greenHi < m ≤ overHi` |
+| 🔴 Red (solid) | Severely over-watered | `m > overHi` |
+| 🟡 Yellow (blinking, 1 Hz) | Mildly under-watered | `threshold ≤ m < greenLo` |
+| 🔴 Red (blinking, 1 Hz) | Severely under-watered (pump runs) | `m < threshold` |
+| 🔴+🟡 (blinking, 2 Hz) | Pump safety fault | `pumpSafetyError == true` |
 
 Solid = no watering action needed; blinking = under-watered and action is (or should
-be) happening. The green target is centered at `moistureThreshold + ledBandWidth`
-(20% above the dry trigger) with a `targetTolerance` (default 10%) band on each side.
+be) happening. Bands: `greenLo = threshold + tolerance`,
+`greenHi = threshold + ledBandWidth + tolerance`, `overHi = greenHi + tolerance`
+(defaults with `ledBandWidth = 20`, `targetTolerance = 10`: good `threshold+10…threshold+30`,
+mild-over `threshold+30…threshold+40`, severe-over `> threshold+40`).
 
 LEDs are enabled by default and can be toggled from `/admin`. The same state is
 exposed to Prometheus as `status_led` (0=off, 1=red, 2=yellow, 3=green, 4=fault)
