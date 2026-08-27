@@ -41,7 +41,8 @@ green) so you can check a plant at a glance without opening Grafana.
 | [`v3`](../../releases/tag/v3) | Added OTA flashing + EEPROM settings + custom hostname. |
 | [`v3.1`](../../releases/tag/v3.1) | Pump safety watchdog, enable/disable toggle, redesigned UI. |
 | [`v4.1`](../../releases/tag/v4.1) | Expanded 6-state LED (solid over/under, 1 Hz under-blink, 2 Hz fault), Wi-Fi auto-reconnect, EEPROM calibration, animated admin LED. |
-| `main` | Sensor wiring self-test (open/short → suppress auto-water + fault LED), `sensor_raw`/`sensor_fault` metrics, admin Sensor Diagnostics + Test LEDs. Tag as **v4.2** when released. |
+| [`v4.2`](../../releases/tag/v4.2) | Sensor wiring self-test (open/short → suppress auto-water + fault LED), `sensor_raw`/`sensor_fault` metrics, admin Sensor Diagnostics + Test LEDs, full MAC on admin, hostname tooltip. |
+| `main` | Tracks latest development (currently v4.2). |
 
 ## Wiring
 
