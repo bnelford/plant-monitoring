@@ -592,7 +592,7 @@ void handleAdminGet() {
   // Device Info
   html += "<div class='section'><div class='section-title'>Device Info</div><div class='info-grid'>";
   html += "<div class='info-item'><div class='info-label'>IP Address</div><div class='info-value'>" + WiFi.localIP().toString() + "</div></div>";
-  html += "<div class='info-item'><div class='info-label'>MAC Address</div><div class='info-value'>" + WiFi.macAddress().substring(9) + "</div></div>";
+  html += "<div class='info-item'><div class='info-label'>MAC Address</div><div class='info-value'>" + WiFi.macAddress() + "</div></div>";
   html += "<div class='info-item'><div class='info-label'>Threshold</div><div class='info-value'>" + String(moistureThreshold) + "%</div></div>";
   html += "<div class='info-item'><div class='info-label'>Duration</div><div class='info-value'>" + String(wateringDuration / 1000) + "s</div></div>";
   html += "<div class='info-item'><div class='info-label'>Dry (air)</div><div class='info-value'>" + String(dryValue) + "</div></div>";
