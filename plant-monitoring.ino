@@ -15,7 +15,8 @@ const int ledRedPin = D5;    // On-board status LED: RED   (dry / needs water)
 const int ledYellowPin = D6; // On-board status LED: YELLOW (moisture getting low)
 const int ledGreenPin = D7;  // On-board status LED: GREEN  (well watered)
 
-const int ledBandWidth = 20; // Moisture % span of the YELLOW "in between" band
+const int ledBandWidth = 20;      // Moisture % offset that centers the green "good" band
+const int targetTolerance = 10;   // +/- band around the green center that stays solid green
 
 // EEPROM structure - only for configuration, not counters
 struct Settings {
@@ -185,7 +186,7 @@ void loop() {
   Serial.print("% | Pump Control: ");
   Serial.print(pumpEnabled ? "ENABLED" : "DISABLED");
   Serial.print(" | LED: ");
-  Serial.print(getLedState(moisture) == 1 ? "RED" : getLedState(moisture) == 2 ? "YELLOW" : getLedState(moisture) == 3 ? "GREEN" : getLedState(moisture) == 4 ? "FAULT" : "OFF");
+  Serial.print(getLedState(moisture) == 1 ? "GREEN" : getLedState(moisture) == 2 ? "YELLOW-BLINK" : getLedState(moisture) == 3 ? "RED-BLINK" : getLedState(moisture) == 4 ? "FAULT" : "OFF");
   Serial.print(" | Relay Pin: ");
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW)");
 
@@ -228,30 +229,37 @@ int readMoisture() {
 }
 
 // Compute the on-board LED state code for the current moisture reading:
-// 0 = off, 1 = red (dry), 2 = yellow (low), 3 = green (wet), 4 = fault (safety error)
+//   0 = off (disabled)
+//   1 = green solid      (good target band, or overwatered — no action needed)
+//   2 = yellow blinking  (mildly under-watered)
+//   3 = red blinking     (severely under-watered; pump will run)
+//   4 = fault (pump safety error — blinking red)
 int getLedState(int moisture) {
   if (!ledEnabled) return 0;
   if (pumpSafetyError) return 4;
-  if (moisture < moistureThreshold) return 1;
-  if (moisture < moistureThreshold + ledBandWidth) return 2;
-  return 3;
+  int greenLo = moistureThreshold + targetTolerance;
+  if (moisture >= greenLo) return 1;                    // good / overwatered -> solid green
+  if (moisture >= moistureThreshold) return 2;         // mild under -> blink yellow
+  return 3;                                            // severe under -> blink red
 }
 
-// Light the appropriate status LED based on the current moisture reading.
-// Wired as GPIO -> resistor -> LED -> GND, so HIGH = ON.
+// Drive the status LEDs from the current moisture reading.
+// Solid green = good/overwatered (no action). Blinking = under-watered / fault.
+// Blink rate is ~1 Hz (500 ms on / 500 ms off).
 void updateStatusLEDs(int moisture) {
   int state = getLedState(moisture);
-  if (state == 0 || state == 4) {
-    // OFF or FAULT: in fault mode, blink red to draw attention
-    bool blinkOn = (millis() / 500) % 2 == 0;
-    digitalWrite(ledRedPin, state == 4 ? blinkOn : LOW);
-    digitalWrite(ledYellowPin, LOW);
-    digitalWrite(ledGreenPin, LOW);
-    return;
+  bool blinkOn = (millis() % 1000) < 500;
+  digitalWrite(ledRedPin, LOW);
+  digitalWrite(ledYellowPin, LOW);
+  digitalWrite(ledGreenPin, LOW);
+  if (state == 1) {
+    digitalWrite(ledGreenPin, HIGH);                          // solid green
+  } else if (state == 2) {
+    digitalWrite(ledYellowPin, blinkOn ? HIGH : LOW);         // blink yellow
+  } else if (state == 3 || state == 4) {
+    digitalWrite(ledRedPin, blinkOn ? HIGH : LOW);            // blink red (under / fault)
   }
-  digitalWrite(ledRedPin, state == 1 ? HIGH : LOW);
-  digitalWrite(ledYellowPin, state == 2 ? HIGH : LOW);
-  digitalWrite(ledGreenPin, state == 3 ? HIGH : LOW);
+  // state 0 -> all off (already cleared)
 }
 
 // Safe pump operation with timeout protection
@@ -389,7 +397,7 @@ void handleMetrics() {
   response += "# HELP led_enabled On-board status LED enabled state (1 = enabled, 0 = disabled)\n";
   response += "# TYPE led_enabled gauge\n";
   response += "led_enabled " + String(ledEnabled ? 1 : 0) + "\n";
-  response += "# HELP status_led On-board LED state (0=off,1=red/dry,2=yellow/low,3=green/wet,4=fault)\n";
+  response += "# HELP status_led On-board LED state (0=off,1=green solid,2=yellow blink,3=red blink,4=fault)\n";
   response += "# TYPE status_led gauge\n";
   response += "status_led " + String(getLedState(moisture)) + "\n";
   response += "# HELP wifi_connected WiFi connection state (1 = connected, 0 = disconnected)\n";
@@ -483,25 +491,26 @@ void handleAdminGet() {
   html += "</div>";
 
   // On-board LED Status
-  int yellowMax = moistureThreshold + ledBandWidth;
+  int greenLo = moistureThreshold + targetTolerance;
+  int greenHi = moistureThreshold + ledBandWidth + targetTolerance;
   html += "<div class='status-item'><span class='status-label'>Status LED</span>";
   if (!ledEnabled) {
     html += "<span class='badge error'>Disabled</span>";
   } else if (ledState == 4) {
-    html += "<span class='badge error'>Fault (red blinking)</span>";
-  } else if (ledState == 1) {
-    html += "<span class='led-dot red'></span><span class='badge error'>Dry (Red)</span>";
+    html += "<span class='led-dot red'></span><span class='badge error'>Fault (red blinking)</span>";
+  } else if (ledState == 3) {
+    html += "<span class='led-dot red'></span><span class='badge error'>Dry (red blinking)</span>";
   } else if (ledState == 2) {
-    html += "<span class='led-dot yellow'></span><span class='badge warn'>Low (Yellow)</span>";
+    html += "<span class='led-dot yellow'></span><span class='badge warn'>Under-watered (yellow blinking)</span>";
   } else {
-    html += "<span class='led-dot green'></span><span class='badge ok'>Wet (Green)</span>";
+    html += "<span class='led-dot green'></span><span class='badge ok'>Good / Over (green solid)</span>";
   }
   html += "</div>";
 
   // LED threshold band (only when the indicator is active)
   if (ledEnabled && ledState != 4) {
     html += "<div class='status-item'><span class='status-label'>LED Thresholds</span>";
-    html += "<span class='badge warn'>Red &lt; " + String(moistureThreshold) + "% &nbsp;|&nbsp; Yellow " + String(moistureThreshold) + "–" + String(yellowMax) + "% &nbsp;|&nbsp; Green ≥ " + String(yellowMax) + "%</span></div>";
+    html += "<span class='badge warn'>Red blink &lt; " + String(moistureThreshold) + "% &nbsp;|&nbsp; Yellow blink " + String(moistureThreshold) + "–" + String(greenLo) + "% &nbsp;|&nbsp; Green solid ≥ " + String(greenLo) + "% (over &gt; " + String(greenHi) + "% = overwatered)</span></div>";
   }
 
   // Uptime

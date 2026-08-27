@@ -109,10 +109,10 @@
       <table>
         <thead><tr><th>LED</th><th>Meaning</th><th>Trigger</th></tr></thead>
         <tbody>
-          <tr><td><span class="led red"></span>Red</td><td>Too dry — water needed</td><td><code>moisture &lt; threshold</code></td></tr>
-          <tr><td><span class="led yellow"></span>Yellow</td><td>Getting low</td><td><code>threshold ≤ moisture &lt; threshold + 20</code></td></tr>
-          <tr><td><span class="led green"></span>Green</td><td>Well watered</td><td><code>moisture ≥ threshold + 20</code></td></tr>
-          <tr><td><span class="led red"></span>Red blinking</td><td>Fault (pump safety error)</td><td><code>pumpSafetyError == true</code></td></tr>
+          <tr><td><span class="led green"></span>Green (solid)</td><td>Good target band, or overwatered (no action)</td><td><code>moisture ≥ threshold + tolerance</code></td></tr>
+          <tr><td><span class="led yellow"></span>Yellow (blink)</td><td>Mildly under-watered</td><td><code>threshold ≤ moisture &lt; threshold + tolerance</code></td></tr>
+          <tr><td><span class="led red"></span>Red (blink)</td><td>Severely under-watered (pump runs)</td><td><code>moisture &lt; threshold</code></td></tr>
+          <tr><td><span class="led red"></span>Red (blink)</td><td>Fault (pump safety error)</td><td><code>pumpSafetyError == true</code></td></tr>
         </tbody>
       </table>
       <p style="margin-top:14px;font-size:13px;color:#495057">
