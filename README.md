@@ -19,14 +19,18 @@ green) so you can check a plant at a glance without opening Grafana.
   under-watered; yellow+red blink (2 Hz) on a pump fault (v4.0+).
 - **Web admin UI** (`/admin`) — configure plant name, hostname, threshold,
   watering duration; trigger pump; toggle pump/LED.
-- **Prometheus metrics** (`/metrics`) — moisture, pump state, thresholds,
-  counters, LED state.
+- **Prometheus metrics** (`/metrics`) — moisture, raw sensor ADC, sensor-fault flag,
+  pump state, thresholds, counters, LED state.
 - **Remote OTA firmware flash** with a per-device hostname (v3+).
 - **EEPROM-persisted settings** (threshold, duration, names, sensor calibration) (v3+).
 - **Wi-Fi auto-reconnect** — if the link drops, the device forces the pump OFF and
   automatically reconnects (no reboot needed).
 - **Per-device sensor calibration** — dry/wet ADC reference values stored in EEPROM
   and adjustable from the admin UI, so swapping sensors needs no reflash.
+- **Sensor wiring self-test** — detects an open (disconnected, raw≈1023) or shorted
+  (raw≈0) moisture sensor; while faulted, automatic watering is suppressed and the
+  fault LED blinks. Surfaced in the admin "Sensor Diagnostics" card, a **Test LEDs**
+  button, and the `sensor_raw` / `sensor_fault` metrics.
 
 ## Versions
 
@@ -37,7 +41,7 @@ green) so you can check a plant at a glance without opening Grafana.
 | [`v3`](../../releases/tag/v3) | Added OTA flashing + EEPROM settings + custom hostname. |
 | [`v3.1`](../../releases/tag/v3.1) | Pump safety watchdog, enable/disable toggle, redesigned UI. |
 | [`v4.1`](../../releases/tag/v4.1) | Expanded 6-state LED (solid over/under, 1 Hz under-blink, 2 Hz fault), Wi-Fi auto-reconnect, EEPROM calibration, animated admin LED. |
-| `main` / [`v4.0`](../../releases/tag/v4.0) | **On-board 3-LED status monitor** (red/yellow/green). `main` currently tracks v4.1. |
+| `main` | Sensor wiring self-test (open/short → suppress auto-water + fault LED), `sensor_raw`/`sensor_fault` metrics, admin Sensor Diagnostics + Test LEDs. Tag as **v4.2** when released. |
 
 ## Wiring
 
@@ -113,8 +117,26 @@ fault blinks both yellow and red at 2 Hz. The label text always states the exact
 state (e.g. "Mildly under (yellow blinking)").
 
 LEDs are enabled by default and can be toggled from `/admin`. The same state is
-exposed to Prometheus as `status_led` (0=off, 1=red, 2=yellow, 3=green, 4=fault)
-and `led_enabled`.
+exposed to Prometheus as `status_led` (0=off, 1=green solid, 2=yellow solid,
+3=red solid, 4=yellow blink, 5=red blink, 6=fault) and `led_enabled`.
+
+### Sensor diagnostics & self-tests
+
+The analog moisture sensor can fail silently — a disconnected probe reads ~1023 on the
+ADC, which `map()` clamps to **0% (bone dry)**, so the device would happily over-water
+(or just blink red) on a lie. The firmware guards against this:
+
+- **Open / short detection** — `raw ≤ 5` (shorted to ground) or `raw ≥ 1018`
+  (disconnected) is flagged as `sensorFault`. While set, **automatic watering is
+  suppressed** and the status LED shows the fault pattern (yellow+red, 2 Hz).
+- **Calibration check** — if the raw reading falls outside `[wetValue, dryValue]` the
+  admin shows an *"Out of calibration — recalibrate"* warning.
+- **`/admin` → Sensor Diagnostics** card shows the raw ADC value, dry/wet calibration,
+  and a wiring verdict (OK / OPEN / SHORT / out-of-calibration).
+- **`/admin` → Test LEDs** button cycles Red → Yellow → Green so you can confirm each
+  LED and its GPIO wiring at a glance.
+- **Metrics**: `sensor_raw` (gauge, 0–1023) and `sensor_fault` (gauge, 0/1) for
+  Grafana alerting.
 
 ## Hardware
 

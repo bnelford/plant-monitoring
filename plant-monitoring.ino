@@ -55,6 +55,13 @@ const unsigned long pumpSafetyTimeout = 10000; // Maximum 10 seconds for any pum
 bool pumpSafetyError = false; // Set to true if pump runs too long
 String safetyErrorMessage = ""; // Details about the safety error
 
+// Sensor wiring self-test: an open (disconnected) sensor reads ~1023 on the ADC and
+// a short to ground reads ~0. Neither is reachable in normal soil, so either means the
+// sensor wiring is broken. While sensorFault is true we suppress automatic watering
+// (don't water based on a lie) and show the fault LED.
+bool sensorFault = false;
+int lastSensorRaw = 0; // most recent raw ADC reading (exposed for diagnostics)
+
 void setup() {
   // CRITICAL: Set relay pin FIRST before anything else to prevent spurious activation
   pinMode(relayPin, OUTPUT);
@@ -204,7 +211,7 @@ void loop() {
   }
 
   // Control Pump (Automatic) with safety checks
-  if (pumpEnabled && !pumpSafetyError && moisture < moistureThreshold) {
+  if (pumpEnabled && !pumpSafetyError && !sensorFault && moisture < moistureThreshold) {
     unsigned long currentTime = millis();
     if (currentTime - lastPumpTime >= pumpCooldown) {
       pumpActivations++;
@@ -229,6 +236,9 @@ void loop() {
 
 int readMoisture() {
   int sensorValue = analogRead(moisturePin);
+  lastSensorRaw = sensorValue;
+  // Wiring self-test: open (≈1023) or short (≈0) are impossible in normal soil.
+  sensorFault = (sensorValue <= 5 || sensorValue >= 1018);
   int moisturePercentage = map(sensorValue, dryValue, wetValue, 0, 100); // dry=dryValue, wet=wetValue
   return constrain(moisturePercentage, 0, 100);
 }
@@ -243,7 +253,7 @@ int readMoisture() {
 //   6 = fault             (yellow + red blinking at 2 Hz)
 int getLedState(int moisture) {
   if (!ledEnabled) return 0;
-  if (pumpSafetyError) return 6;
+  if (pumpSafetyError || sensorFault) return 6;
   int greenLo = moistureThreshold + targetTolerance;
   int greenHi  = moistureThreshold + ledBandWidth + targetTolerance;
   int overHi   = greenHi + targetTolerance;
@@ -416,6 +426,12 @@ void handleMetrics() {
   response += "# HELP status_led On-board LED state (0=off,1=green solid,2=yellow solid/mild-over,3=red solid/severe-over,4=yellow blink/mild-under,5=red blink/severe-under,6=fault)\n";
   response += "# TYPE status_led gauge\n";
   response += "status_led " + String(getLedState(moisture)) + "\n";
+  response += "# HELP sensor_raw Raw moisture sensor ADC reading (0-1023; ~0=short, ~1023=open)\n";
+  response += "# TYPE sensor_raw gauge\n";
+  response += "sensor_raw " + String(lastSensorRaw) + "\n";
+  response += "# HELP sensor_fault Sensor wiring fault (1 = open/short detected, 0 = ok)\n";
+  response += "# TYPE sensor_fault gauge\n";
+  response += "sensor_fault " + String(sensorFault ? 1 : 0) + "\n";
   response += "# HELP wifi_connected WiFi connection state (1 = connected, 0 = disconnected)\n";
   response += "# TYPE wifi_connected gauge\n";
   response += "wifi_connected " + String(WiFi.status() == WL_CONNECTED ? 1 : 0) + "\n";
@@ -485,13 +501,16 @@ void handleAdminGet() {
   html += "<span class='badge ok'>" + String(WiFi.RSSI()) + " dBm</span></div>";
 
   // Moisture Sensor Status
-  int sensorRaw = analogRead(moisturePin);
-  int currentMoisture = readMoisture();
+  int sensorRaw = lastSensorRaw;
+  int currentMoisture = moisture;
   html += "<div class='status-item'><span class='status-label'>Moisture</span>";
-  if (sensorRaw < 1000 && sensorRaw > 50) {
-    html += "<span class='badge ok'>" + String(currentMoisture) + "%</span>";
+  if (sensorFault) {
+    if (sensorRaw >= 1018)
+      html += "<span class='badge error'>" + String(currentMoisture) + "% (OPEN, raw=" + String(sensorRaw) + ")</span>";
+    else
+      html += "<span class='badge error'>" + String(currentMoisture) + "% (SHORT, raw=" + String(sensorRaw) + ")</span>";
   } else {
-    html += "<span class='badge error'>Disconnected</span>";
+    html += "<span class='badge ok'>" + String(currentMoisture) + "% (raw " + String(sensorRaw) + ")</span>";
   }
   html += "</div>";
 
@@ -517,7 +536,13 @@ void handleAdminGet() {
   if (!ledEnabled) {
     html += "<span class='badge error'>Disabled</span>";
   } else if (ledState == 6) {
-    html += "<span class='led-dot red blink-fast'></span><span class='led-dot yellow blink-fast'></span><span class='badge error'>Fault (yellow+red blinking)</span>";
+    html += "<span class='led-dot red blink-fast'></span><span class='led-dot yellow blink-fast'></span>";
+    if (sensorFault && !pumpSafetyError)
+      html += "<span class='badge error'>Sensor fault (check wiring/calibration)</span>";
+    else if (pumpSafetyError && !sensorFault)
+      html += "<span class='badge error'>Pump fault (safety timeout)</span>";
+    else
+      html += "<span class='badge error'>Fault (yellow+red blinking)</span>";
   } else if (ledState == 5) {
     html += "<span class='led-dot red blink'></span><span class='badge error'>Severely under (red blinking)</span>";
   } else if (ledState == 4) {
@@ -547,6 +572,23 @@ void handleAdminGet() {
 
   html += "</div></div>";
 
+  // Sensor Diagnostics (wiring / calibration self-test)
+  html += "<div class='section'><div class='section-title'>Sensor Diagnostics</div><div class='status-grid'>";
+  html += "<div class='status-item'><span class='status-label'>Raw ADC</span><span class='badge ok'>" + String(lastSensorRaw) + " / 1023</span></div>";
+  html += "<div class='status-item'><span class='status-label'>Calibration</span><span class='badge ok'>dry=" + String(dryValue) + " wet=" + String(wetValue) + "</span></div>";
+  html += "<div class='status-item'><span class='status-label'>Wiring</span>";
+  if (sensorFault) {
+    if (lastSensorRaw >= 1018)
+      html += "<span class='badge error'>OPEN (disconnected)</span>";
+    else
+      html += "<span class='badge error'>SHORT (to ground)</span>";
+  } else if (lastSensorRaw < wetValue || lastSensorRaw > dryValue) {
+    html += "<span class='badge warn'>Out of calibration — recalibrate</span>";
+  } else {
+    html += "<span class='badge ok'>OK</span>";
+  }
+  html += "</div></div>";
+
   // Device Info
   html += "<div class='section'><div class='section-title'>Device Info</div><div class='info-grid'>";
   html += "<div class='info-item'><div class='info-label'>IP Address</div><div class='info-value'>" + WiFi.localIP().toString() + "</div></div>";
@@ -572,6 +614,7 @@ void handleAdminGet() {
   html += "<button class='btn-info' type='submit' name='toggleLedEnable'>" + String(ledEnabled ? "Disable LED" : "Enable LED") + "</button>";
   html += "<button class='btn-info' type='submit' name='triggerPump'>Trigger Pump</button>";
   html += "<button class='btn-danger' type='submit' name='resetCounter'>Reset Counters</button>";
+  html += "<button class='btn-info' type='submit' name='testLeds'>Test LEDs</button>";
   html += "</div></form></div>";
 
   // Footer
@@ -735,6 +778,24 @@ void handleAdminPost() {
     response += "Status LED " + String(ledEnabled ? "enabled" : "disabled") + "<br>";
     updated = true;
     Serial.println("Admin action: Status LED " + String(ledEnabled ? "enabled" : "disabled"));
+  }
+
+  // Handle LED wiring self-test: briefly cycle Red -> Yellow -> Green
+  if (server.hasArg("testLeds")) {
+    int seq[] = {ledRedPin, ledYellowPin, ledGreenPin};
+    for (int i = 0; i < 3; i++) {
+      digitalWrite(ledRedPin, LOW);
+      digitalWrite(ledYellowPin, LOW);
+      digitalWrite(ledGreenPin, LOW);
+      digitalWrite(seq[i], HIGH);
+      delay(600);
+    }
+    digitalWrite(ledRedPin, LOW);
+    digitalWrite(ledYellowPin, LOW);
+    digitalWrite(ledGreenPin, LOW);
+    response += "LED test complete (cycled Red, Yellow, Green)<br>";
+    updated = true;
+    Serial.println("Admin action: LED self-test");
   }
 
   // Respond with styled HTML

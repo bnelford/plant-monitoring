@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="640" viewBox="0 0 760 640" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="700" viewBox="0 0 760 700" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#667eea"/><stop offset="1" stop-color="#764ba2"/>
     </linearGradient>
   </defs>
 
-  <rect x="0" y="0" width="760" height="640" fill="url(#bg)"/>
-  <rect x="20" y="20" width="720" height="600" rx="16" fill="#ffffff"/>
+  <rect x="0" y="0" width="760" height="700" fill="url(#bg)"/>
+  <rect x="20" y="20" width="720" height="660" rx="16" fill="#ffffff"/>
 
   <!-- browser title bar -->
   <path d="M20 36 a16 16 0 0 1 16 -16 h688 a16 16 0 0 1 16 16 v28 h-720 z" fill="#e9ecef"/>
@@ -15,7 +15,7 @@
   <text x="380" y="46" font-size="12" fill="#868e96" text-anchor="middle">192.168.1.42/metrics</text>
 
   <!-- terminal -->
-  <rect x="36" y="76" width="688" height="520" rx="12" fill="#1e1e2e"/>
+  <rect x="36" y="76" width="688" height="580" rx="12" fill="#1e1e2e"/>
   <g font-family="'SF Mono',Menlo,Consolas,monospace" font-size="13" fill="#cdd6f4">
     <text x="56" y="112"># Plant Name: Monstera</text>
     <text x="56" y="134"># IP Address: 192.168.1.42</text>
@@ -35,6 +35,11 @@
     <text x="56" y="478" fill="#9399b2"># HELP status_led On-board LED state (0=off,1=green solid,2=yellow solid,3=red solid,4=yellow blink,5=red blink,6=fault)</text>
     <text x="56" y="498" fill="#9399b2"># TYPE status_led gauge</text>
     <text x="56" y="520" fill="#a6e3a1">status_led 1</text>
-    <text x="56" y="552" fill="#f9e2af"># Scrape with Prometheus / visualize in Grafana</text>
+    <text x="56" y="550" fill="#9399b2"># HELP sensor_raw Raw sensor ADC (0=short, 1023=open)</text>
+    <text x="56" y="570" fill="#9399b2"># TYPE sensor_raw gauge</text>
+    <text x="56" y="592" fill="#a6e3a1">sensor_raw 412</text>
+    <text x="56" y="622" fill="#9399b2"># HELP sensor_fault 1 = wiring fault, 0 = ok</text>
+    <text x="56" y="642" fill="#9399b2"># TYPE sensor_fault gauge</text>
+    <text x="56" y="664" fill="#a6e3a1">sensor_fault 0</text>
   </g>
 </svg>
