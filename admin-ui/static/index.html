@@ -30,6 +30,8 @@
           border:1px solid transparent; }
   .card.offline { opacity:.55; }
   .card.alert { border-color:var(--red); }
+  .card.stale { border-color:var(--yellow); }
+  .staletxt { color:var(--yellow); }
   .card h2 { margin:0; font-size:16px; }
   .host { color:var(--muted); font-size:12px; word-break:break-all; }
   .pill { float:right; font-size:11px; font-weight:700; padding:3px 10px; border-radius:12px; }
@@ -173,13 +175,15 @@ function card(d){
   const el = document.createElement('div');
   const m = d.meta||{}, data = d.data||{};
   const h = health(d);
-  el.className = 'card' + (d.error ? ' offline' : '') + (h.c==='red' && !d.error ? ' alert' : '');
+  const isStale = d.lastPoll && !d.error && (Date.now() - d.lastPoll > STATUS_MS * 2.5);
+  el.className = 'card' + (d.error ? ' offline' : '') + (h.c==='red' && !d.error ? ' alert' : '') + (isStale ? ' stale' : '');
   const name = (m.txt && m.txt.name) ? m.txt.name : (m.name||'?');
   const mac  = (m.txt && m.txt.mac) ? m.txt.mac : '?';
 
   let html = `<span class="pill ${h.c}">${h.t}</span><h2>${esc(name)}</h2>`;
   const stale = d.lastPoll ? (' · updated ' + ago(d.lastPoll)) : '';
-  html += `<div class="host">${m.ip||'?'} · MAC ${mac}${d.error ? ' · offline' : stale}</div>`;
+  const staleTxt = isStale ? (' · <span class="staletxt">⚠ stale (' + ago(d.lastPoll) + ')</span>') : '';
+  html += `<div class="host">${m.ip||'?'} · MAC ${mac}${d.error ? ' · offline' : (stale + staleTxt)}</div>`;
 
   if(d.error){
     html += `<div class="row"><span>Status</span><span class="badge err">Unreachable</span></div>`;
@@ -264,6 +268,7 @@ async function waterAllDry(){
     return (s.ledState===4 || s.ledState===5) && s.pumpEnabled && !s.pumpSafetyError && !s.sensorFault;
   });
   if(targets.length === 0){ toast('No dry controllers eligible to water', 'err'); return; }
+  if(!confirm('Water ' + targets.length + ' dry controller(s)? This will run the pump on each.')) return;
   toast('Watering ' + targets.length + ' controller(s)…');
   let ok = 0, fail = 0;
   await Promise.all(targets.map(async n => {
