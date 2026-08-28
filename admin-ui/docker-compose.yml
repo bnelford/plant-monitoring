@@ -11,4 +11,12 @@ services:
     # already in use on the host (host networking binds it directly).
     environment:
       - PORT=8088
+      # Write a Prometheus file_sd target list into the Prometheus config dir so
+      # it can scrape the discovered controllers without static IPs. Mount that
+      # dir at /prom-cfg (see volumes) and set PROM_DIR to its host path.
+      - TARGETS_FILE=/prom-cfg/plant-targets.json
+    # Bind-mount your Prometheus config directory so the generated targets file
+    # lands where Prometheus reads it. Override the path with PROM_DIR if needed.
+    volumes:
+      - ${PROM_DIR:-/home/bnelford/prometheus/prometheus}:/prom-cfg:rw
     restart: unless-stopped
