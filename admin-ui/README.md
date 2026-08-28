@@ -9,8 +9,12 @@ controllers — the ESP8266 firmware only exposes `/metrics` and a JSON API.
 Each controller advertises a DNS-SD service `_plantmon._tcp.local` (with the plant name,
 MAC and firmware version in TXT records). This app browses that service with
 [zeroconf](https://pypi.org/project/zeroconf/) and lists every device it sees. The
-browser then talks to each controller **directly** (the firmware sends CORS headers), so
-no traffic is proxied.
+**browser never talks to the controllers directly** — all controller calls (status,
+config, actions) go through same-origin proxy endpoints (`/api/proxy/*`) on this server,
+which forwards to each controller's LAN IP. This keeps everything on one origin, so the UI
+works correctly behind a reverse proxy (e.g. Nginx Proxy Manager) or when accessed
+remotely, with no CORS/mixed-content/subnet-reachability issues. IPs are restricted to
+private/loopback/link-local to prevent SSRF.
 
 ## Run it
 
@@ -67,9 +71,8 @@ services:
     restart: unless-stopped
 ```
 
-With this fallback, type a controller's IP in the **Add device IP** field; the browser
-talks to that controller directly (the firmware sends CORS headers), so it works without
-container-side mDNS.
+With this fallback, type a controller's IP in the **Add device IP** field; the server
+proxies to that controller, so it works without container-side mDNS.
 
 ## API reference (controller side)
 

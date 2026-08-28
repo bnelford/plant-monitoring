@@ -1,4 +1,4 @@
-from flask import Flask, send_from_directory, jsonify
+from flask import Flask, send_from_directory, jsonify, request
 from flask_swagger_ui import get_swaggerui_blueprint
 import json
 import os
@@ -141,6 +141,92 @@ def _targets_writer():
         except Exception as e:
             print("targets writer error:", e, flush=True)
         time.sleep(interval)
+
+
+# --- Controller proxy -------------------------------------------------------
+# The browser must NOT talk to controllers directly: their private LAN IPs are
+# unreachable (or mixed-content-blocked) when the UI is served through a reverse
+# proxy / remotely. Instead the frontend calls these same-origin endpoints and the
+# Flask server (which is on the controllers' subnet) forwards to them. IPs are
+# restricted to private/loopback/link-local to avoid SSRF.
+import ipaddress
+import urllib.request
+import urllib.error
+
+
+def _proxy_fetch(ip, port, path, method="GET", body=None):
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return 400, '{"error":"invalid ip"}'
+    if not (addr.is_private or addr.is_loopback or addr.is_link_local):
+        return 403, '{"error":"ip not allowed"}'
+    url = f"http://{ip}:{port}{path}"
+    data = body.encode("utf-8") if isinstance(body, str) else body
+    req = urllib.request.Request(url, data=data, method=method)
+    if method == "POST":
+        req.add_header("Content-Type", "application/json")
+    else:
+        req.add_header("Accept", "application/json")
+    # ESP8266 WebServer hangs on HTTP/1.1 keep-alive; force close.
+    req.add_header("Connection", "close")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+    except Exception as e:
+        return 502, json.dumps({"error": str(e)})
+
+
+def _proxy_args():
+    ip = request.args.get("ip")
+    try:
+        port = int(request.args.get("port", "80"))
+    except (TypeError, ValueError):
+        port = None
+    return ip, port
+
+
+@app.route("/api/proxy/status")
+def proxy_status():
+    ip, port = _proxy_args()
+    if not ip or not port:
+        return jsonify(error="missing ip/port"), 400
+    code, payload = _proxy_fetch(ip, port, "/api/status", "GET")
+    return payload, code, {"Content-Type": "application/json"}
+
+
+@app.route("/api/proxy/action", methods=["POST", "OPTIONS"])
+def proxy_action():
+    if request.method == "OPTIONS":
+        return "", 204, {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+        }
+    ip, port = _proxy_args()
+    if not ip or not port:
+        return jsonify(error="missing ip/port"), 400
+    body = request.get_data(as_text=True)
+    code, payload = _proxy_fetch(ip, port, "/api/action", "POST", body)
+    return payload, code, {"Content-Type": "application/json"}
+
+
+@app.route("/api/proxy/config", methods=["POST", "OPTIONS"])
+def proxy_config():
+    if request.method == "OPTIONS":
+        return "", 204, {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+        }
+    ip, port = _proxy_args()
+    if not ip or not port:
+        return jsonify(error="missing ip/port"), 400
+    body = request.get_data(as_text=True)
+    code, payload = _proxy_fetch(ip, port, "/api/config", "POST", body)
+    return payload, code, {"Content-Type": "application/json"}
 
 
 if __name__ == "__main__":

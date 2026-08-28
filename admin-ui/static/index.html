@@ -84,7 +84,7 @@
   </div>
 </div>
 <div class="grid" id="grid"></div>
-<div class="footer">Auto-discovers controllers via mDNS (_plantmon._tcp). Auto-refresh every 5s. If discovery can't reach a device, add it by IP above — the browser talks to it directly.</div>
+    <div class="footer">Auto-discovers controllers via mDNS (_plantmon._tcp). Auto-refresh every 5s. If discovery can't reach a device, add it by IP above — all controller calls are proxied through this server, so it works behind a reverse proxy or remotely.</div>
 <div class="toasts" id="toasts"></div>
 
 <script>
@@ -123,11 +123,14 @@ async function discover(){
     pollStatus();
   }catch(e){ toast('Discovery error: '+e, 'err'); render(); }
 }
+function px(p, d){
+  return '/api/proxy/' + p + '?ip=' + encodeURIComponent(d.meta.ip) + '&port=' + encodeURIComponent(d.meta.port || 80);
+}
 async function pollStatus(){
   for(const name in devices){
-    const d = devices[name]; if(!d.meta.host) continue;
+    const d = devices[name]; if(!d.meta.ip) continue;
     try{
-      d.data = await (await fetch(d.meta.host + '/api/status', {headers:{'Accept':'application/json'}})).json();
+      d.data = await (await fetch(px('status', d), {headers:{'Accept':'application/json'}})).json();
       d.error = null;
       d.lastPoll = Date.now();
     }catch(e){ d.error = String(e); }
@@ -241,10 +244,10 @@ function card(d){
 }
 
 async function act(name, action, btn){
-  const d = devices[name]; if(!d || !d.meta.host) return;
+  const d = devices[name]; if(!d || !d.meta.ip) return;
   const orig = btn.textContent; btn.disabled = true; btn.textContent = '…';
   try{
-    const r = await fetch(d.meta.host + '/api/action', {method:'POST',
+    const r = await fetch(px('action', d), {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify({action})});
     const j = await r.json().catch(()=>({}));
     toast(j.message || (action+' ok'), r.ok ? 'ok' : 'err');
@@ -253,7 +256,7 @@ async function act(name, action, btn){
   btn.disabled = false; btn.textContent = orig;
 }
 async function saveCfg(name){
-  const d = devices[name]; if(!d || !d.meta.host) return;
+  const d = devices[name]; if(!d || !d.meta.ip) return;
   const v = id => document.getElementById(name+'-'+id).value;
   const payload = {
     plantName:v('plantName'), hostname:v('hostname'),
@@ -262,7 +265,7 @@ async function saveCfg(name){
     dryValue:Number(v('dryValue')), wetValue:Number(v('wetValue'))
   };
   try{
-    const r = await fetch(d.meta.host + '/api/config', {method:'POST',
+    const r = await fetch(px('config', d), {method:'POST',
       headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
     const j = await r.json();
     toast(j.updated ? 'Saved' : ('Rejected: '+j.message), j.updated ? 'ok' : 'err');
@@ -272,14 +275,14 @@ async function saveCfg(name){
 function addManual(){
   const ip = document.getElementById('manualIp').value.trim();
   if(!ip) return;
-  devices[ip] = {meta:{name:ip, ip:ip, host:'http://'+ip, txt:{name:ip}}, data:null, error:null};
+  devices[ip] = {meta:{name:ip, ip:ip, host:'http://'+ip, port:80, txt:{name:ip}}, data:null, error:null};
   document.getElementById('manualIp').value='';
   pollStatus();
 }
 async function waterAllDry(){
   const targets = Object.keys(devices).filter(n => {
     const d = devices[n];
-    if(!d.meta.host || d.error || !d.data) return false;
+    if(!d.meta.ip || d.error || !d.data) return false;
     const s = d.data;
     return (s.ledState===4 || s.ledState===5) && s.pumpEnabled && !s.pumpSafetyError && !s.sensorFault;
   });
@@ -290,7 +293,7 @@ async function waterAllDry(){
   await Promise.all(targets.map(async n => {
     const d = devices[n];
     try{
-      const r = await fetch(d.meta.host + '/api/action', {method:'POST',
+      const r = await fetch(px('action', d), {method:'POST',
         headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'triggerPump'})});
       if(r.ok) ok++; else fail++;
     }catch(e){ fail++; }
