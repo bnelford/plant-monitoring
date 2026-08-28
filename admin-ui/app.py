@@ -68,7 +68,9 @@ class Listener(ServiceListener):
 
 
 zeroconf = Zeroconf()
-ServiceBrowser(zeroconf, SERVICE_TYPE, Listener())
+# Keep a reference: an unreferenced ServiceBrowser can be garbage-collected, which
+# silently stops discovery (controllers then never appear in /api/discover).
+service_browser = ServiceBrowser(zeroconf, SERVICE_TYPE, Listener())
 
 
 @app.route("/")
