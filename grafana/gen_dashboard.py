@@ -216,21 +216,22 @@ panels.append(stat_panel("Total pump activations (90d)", 0, 32, 8, 4,
 panels.append(stat_panel("Pumps disabled", 8, 32, 8, 4, 'count(pump_enabled{job=~"$job"} == 0)', "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "orange", "value": 1}]}))
 
-# ---- Water consumption (derived) ----
-panels.append(row("Water consumption (derived)", 36))
-panels.append(ts_panel("Water consumption rate (est. ml/hour)", 0, 37, 16, 8,
-                       [target('rate(pump_active_seconds_total{job=~"$job"}[15m]) * $flow_ml_per_min * 60', "A", "{{job}}")],
-                       unit="short", decimals=1))
-panels.append(ts_panel("Cumulative water dispensed (est. ml, 90d)", 16, 37, 8, 8,
-                       [target('sum by (job)(increase(pump_active_seconds_total{job=~"$job"}[90d])) * $flow_ml_per_min / 60', "A", "{{job}}")],
-                       unit="short", decimals=0))
-panels.append(stat_panel("Water consumed last 24h (est. ml)", 0, 45, 8, 4,
-                         'sum by (job)(increase(pump_active_seconds_total{job=~"$job"}[24h])) * $flow_ml_per_min / 60', "short", decimals=0))
+# ---- Water consumption (from moisture drop) ----
+panels.append(row("Water consumption (from moisture drop)", 36))
+panels.append(ts_panel("Water-use rate (%/hour, +drying)", 0, 37, 16, 8,
+                       [target('-deriv(soil_moisture_percentage{job=~"$job"}[1h]) * 3600', "A", "{{job}}")],
+                       unit="short", decimals=2))
+panels.append(ts_panel("Water-use rate (est. ml/hour)", 16, 37, 8, 8,
+                       [target('-deriv(soil_moisture_percentage{job=~"$job"}[1h]) * 3600 * $pot_ml_per_percent', "A", "{{job}}")],
+                       unit="short", decimals=2))
+panels.append(stat_panel("Avg water-use last 24h (est. ml/hour)", 0, 45, 8, 4,
+                         'avg_over_time((-deriv(soil_moisture_percentage{job=~"$job"}[1h]) * 3600 * $pot_ml_per_percent)[24h:1h])', "short", decimals=2))
 panels.append(stat_panel("Waterings / day", 8, 45, 8, 4,
                          'sum by (job)(increase(pump_activations_total{job=~"$job"}[24h]))', "short", decimals=1))
 panels.append(text_panel("About", 16, 45, 8, 4,
-                         "**Estimated** from pump active time x **pump flow** (dashboard variable `flow_ml_per_min`, default 30 ml/min). "
-                         "Edit the variable to match your pump. For exact volumes, expose a per-plant flow-rate metric from firmware."))
+                         "**Derived from the soil-moisture decline** between waterings (the plant's actual water use: uptake + evaporation). "
+                         "No pump calibration needed. `pot_ml_per_percent` converts % to ml for your pot size. "
+                         "Positive = drying (consumption); negative = a watering event added water."))
 
 # ---- Health & signal ----
 panels.append(row("Health & signal", 49))
@@ -282,11 +283,11 @@ dashboard = {
                 "hide": 0,
             },
             {
-                "name": "flow_ml_per_min",
+                "name": "pot_ml_per_percent",
                 "type": "constant",
-                "label": "Pump flow (ml/min)",
-                "query": "30",
-                "current": {"text": "30", "value": "30"},
+                "label": "Pot ml per 1% moisture",
+                "query": "12",
+                "current": {"text": "12", "value": "12"},
                 "hide": 0,
             },
         ]
