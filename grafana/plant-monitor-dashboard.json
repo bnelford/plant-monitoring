@@ -793,7 +793,7 @@
     {
       "id": 17,
       "type": "row",
-      "title": "Health & signal",
+      "title": "Water consumption (derived)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -806,13 +806,265 @@
     {
       "id": 18,
       "type": "timeseries",
+      "title": "Water consumption rate (est. ml/hour)",
+      "datasource": "Prometheus",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 0,
+        "y": 37
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "tooltipInterpolation": "linear"
+          },
+          "decimals": 1,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "rate(pump_active_seconds_total{job=~\"$job\"}[15m]) * $flow_ml_per_min * 60",
+          "refId": "A",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "timeseries",
+      "title": "Cumulative water dispensed (est. ml, 90d)",
+      "datasource": "Prometheus",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 37
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": true,
+            "axisCenteredZero": false,
+            "axisColorMode": "text",
+            "axisLabel": "",
+            "scaleDistribution": {
+              "type": "linear"
+            },
+            "tooltipInterpolation": "linear"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "sum by (job)(increase(pump_active_seconds_total{job=~\"$job\"}[90d])) * $flow_ml_per_min / 60",
+          "refId": "A",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Water consumed last 24h (est. ml)",
+      "datasource": "Prometheus",
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "sum by (job)(increase(pump_active_seconds_total{job=~\"$job\"}[24h])) * $flow_ml_per_min / 60",
+          "refId": "A",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Waterings / day",
+      "datasource": "Prometheus",
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 45
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": "Prometheus",
+          "expr": "sum by (job)(increase(pump_activations_total{job=~\"$job\"}[24h]))",
+          "refId": "A",
+          "legendFormat": "{{job}}"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "text",
+      "title": "About",
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 45
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Estimated** from pump active time x **pump flow** (dashboard variable `flow_ml_per_min`, default 30 ml/min). Edit the variable to match your pump. For exact volumes, expose a per-plant flow-rate metric from firmware."
+      }
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Health & signal",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 49
+      },
+      "panels": []
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
       "title": "Wi-Fi RSSI (dBm)",
       "datasource": "Prometheus",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 37
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {
@@ -877,7 +1129,7 @@
       ]
     },
     {
-      "id": 19,
+      "id": 25,
       "type": "timeseries",
       "title": "Sensor raw ADC vs calibration bounds",
       "datasource": "Prometheus",
@@ -885,7 +1137,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 37
+        "y": 50
       },
       "fieldConfig": {
         "defaults": {
@@ -954,7 +1206,7 @@
       ]
     },
     {
-      "id": 20,
+      "id": 26,
       "type": "timeseries",
       "title": "Status LED state",
       "datasource": "Prometheus",
@@ -962,7 +1214,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 45
+        "y": 58
       },
       "fieldConfig": {
         "defaults": {
@@ -1083,7 +1335,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 27,
       "type": "stat",
       "title": "Sensor faults",
       "datasource": "Prometheus",
@@ -1091,7 +1343,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 45
+        "y": 58
       },
       "fieldConfig": {
         "defaults": {
@@ -1134,7 +1386,7 @@
       ]
     },
     {
-      "id": 22,
+      "id": 28,
       "type": "stat",
       "title": "Pump safety errors",
       "datasource": "Prometheus",
@@ -1142,7 +1394,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 45
+        "y": 58
       },
       "fieldConfig": {
         "defaults": {
@@ -1206,6 +1458,17 @@
         "label": "Plant (job)",
         "regex": "",
         "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "flow_ml_per_min",
+        "type": "constant",
+        "label": "Pump flow (ml/min)",
+        "query": "30",
+        "current": {
+          "text": "30",
+          "value": "30"
+        },
         "hide": 0
       }
     ]
