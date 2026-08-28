@@ -109,6 +109,19 @@
           }
         }
       }
+    },
+    "/api/targets": {
+      "get": {
+        "tags": ["admin"],
+        "summary": "Prometheus file_sd target list",
+        "description": "Returns a file_sd-compatible JSON array for the freshly discovered controllers. Each entry carries a `plant` label (mDNS TXT name). Point a Prometheus `file_sd_configs` job at this output (or set TARGETS_FILE so the app writes it to disk).",
+        "responses": {
+          "200": {
+            "description": "file_sd targets",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TargetsFile" } } }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -210,6 +223,19 @@
           "txt": {
             "type": "object",
             "description": "mDNS TXT records (name, mac, version)"
+          }
+        }
+      },
+      "TargetsFile": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "targets": { "type": "array", "items": { "type": "string" }, "description": "e.g. [\"192.168.1.217:80\"]" },
+            "labels": {
+              "type": "object",
+              "description": "Extra labels applied to all series from this target (e.g. plant, mac)"
+            }
           }
         }
       }

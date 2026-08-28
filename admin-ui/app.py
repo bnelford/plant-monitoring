@@ -84,8 +84,61 @@ def discover():
         return jsonify(fresh)
 
 
+# --- Prometheus file_sd target generation ---
+# When TARGETS_FILE is set (e.g. /etc/prometheus/plant-targets.json), the app
+# periodically writes a file_sd-compatible JSON list of all fresh controllers so
+# Prometheus can scrape them without static IP configuration. Each target gets a
+# `plant` label (from the mDNS TXT name) so Grafana can filter by plant name.
+TARGETS_FILE = os.environ.get("TARGETS_FILE")
+TARGETS_WRITE_INTERVAL = int(os.environ.get("TARGETS_WRITE_INTERVAL", "30"))
+
+
+def build_targets():
+    out = []
+    with registry_lock:
+        now = time.time()
+        for d in devices.values():
+            if now - d.get("lastSeen", 0) >= STALE_SECONDS:
+                continue
+            ip, port = d.get("ip"), d.get("port")
+            if not ip or not port:
+                continue
+            txt = d.get("txt") or {}
+            labels = {}
+            if txt.get("name"):
+                labels["plant"] = txt["name"]
+            if txt.get("mac"):
+                labels["mac"] = txt["mac"]
+            out.append({"targets": [f"{ip}:{port}"], "labels": labels})
+    return out
+
+
+@app.route("/api/targets")
+def targets():
+    return jsonify(build_targets())
+
+
+def _targets_writer():
+    while True:
+        try:
+            if TARGETS_FILE:
+                data = build_targets()
+                directory = os.path.dirname(TARGETS_FILE)
+                if directory:
+                    os.makedirs(directory, exist_ok=True)
+                tmp = TARGETS_FILE + ".tmp"
+                with open(tmp, "w") as f:
+                    json.dump(data, f, indent=2)
+                os.replace(tmp, TARGETS_FILE)
+        except Exception as e:
+            print("targets writer error:", e, flush=True)
+        time.sleep(TARGETS_WRITE_INTERVAL)
+
+
 if __name__ == "__main__":
     # Override with the PORT environment variable (useful when 8080 is taken or
     # when running several services on a host-networked container).
     port = int(os.environ.get("PORT", "8080"))
+    if TARGETS_FILE:
+        threading.Thread(target=_targets_writer, daemon=True).start()
     app.run(host="0.0.0.0", port=port)
