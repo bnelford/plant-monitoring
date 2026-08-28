@@ -1,6 +1,7 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
 #include <ArduinoOTA.h>
+#include <ESP8266mDNS.h>
 #include <EEPROM.h>
 
 // Wi-Fi credentials are provided by secrets.h (gitignored — keep real values out of the repo)
@@ -62,6 +63,17 @@ String safetyErrorMessage = ""; // Details about the safety error
 bool sensorFault = false;
 int lastSensorRaw = 0; // most recent raw ADC reading (exposed for diagnostics)
 
+// v5: forward declarations for the JSON API + mDNS discovery
+void setupMDNS();
+void apiRespond(int code, String body);
+void handleApiOptions();
+void handleRoot();
+void handleApiStatus();
+void handleApiConfigGet();
+void handleApiConfigPost();
+void handleApiAction();
+String jsonArg(String body, String key);
+
 void setup() {
   // CRITICAL: Set relay pin FIRST before anything else to prevent spurious activation
   pinMode(relayPin, OUTPUT);
@@ -79,7 +91,7 @@ void setup() {
 
   Serial.begin(115200); // Start Serial Monitor at 115200 baud
   delay(100);
-  Serial.println("\n\n=== Plant Monitor v4.1 Starting ===");
+  Serial.println("\n\n=== Plant Monitor v5.0 Starting ===");
   Serial.print("Relay Pin (D0/GPIO16): ");
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
   Serial.print("Pump Enabled (default): ");
@@ -139,6 +151,7 @@ void setup() {
     else if (error == OTA_END_ERROR) Serial.println("End Failed");
   });
   ArduinoOTA.begin();
+  setupMDNS();
   Serial.println("OTA ready, hostname: " + otaHostname);
 
   // Force relay OFF before starting server
@@ -146,10 +159,16 @@ void setup() {
   Serial.print("After OTA setup - Relay Pin: ");
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
 
-  // Define server endpoints
+  // Define server endpoints (v5: API + metrics only; HTML admin is now a separate app)
+  server.on("/", HTTP_GET, handleRoot);
   server.on("/metrics", handleMetrics);
-  server.on("/admin", HTTP_GET, handleAdminGet);
-  server.on("/admin", HTTP_POST, handleAdminPost);
+  server.on("/api/status", HTTP_GET, handleApiStatus);
+  server.on("/api/status", HTTP_OPTIONS, handleApiOptions);
+  server.on("/api/config", HTTP_GET, handleApiConfigGet);
+  server.on("/api/config", HTTP_POST, handleApiConfigPost);
+  server.on("/api/config", HTTP_OPTIONS, handleApiOptions);
+  server.on("/api/action", HTTP_POST, handleApiAction);
+  server.on("/api/action", HTTP_OPTIONS, handleApiOptions);
   server.begin();
   Serial.println("Server started");
 
@@ -167,6 +186,7 @@ void setup() {
 
 void loop() {
   ArduinoOTA.handle(); // Handle OTA updates
+  MDNS.update();       // Service mDNS advertisements for discovery
   server.handleClient();
 
   // Wi-Fi keep-alive: auto-reconnect if the link drops (keep pump OFF while offline)
@@ -435,10 +455,13 @@ void handleMetrics() {
   response += "# HELP wifi_connected WiFi connection state (1 = connected, 0 = disconnected)\n";
   response += "# TYPE wifi_connected gauge\n";
   response += "wifi_connected " + String(WiFi.status() == WL_CONNECTED ? 1 : 0) + "\n";
+  server.sendHeader("Access-Control-Allow-Origin", "*");
   server.send(200, "text/plain", response);
 }
 
-void handleAdminGet() {
+// DEPRECATED in v5: the HTML admin UI now lives in a separate Docker app.
+// These handlers are no longer routed and kept only for reference.
+void handleAdminGet_DEPRECATED() {
   int moisture = readMoisture();
   int ledState = getLedState(moisture);
   String macSuffix = WiFi.macAddress().substring(12);
@@ -618,12 +641,12 @@ void handleAdminGet() {
   html += "</div></form></div>";
 
   // Footer
-  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v4.1</div>";
+  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v5.0</div>";
   html += "</div></body></html>";
   server.send(200, "text/html", html);
 }
 
-void handleAdminPost() {
+void handleAdminPost_DEPRECATED() {
   String response = "";
   bool updated = false;
 
@@ -814,4 +837,223 @@ void handleAdminPost() {
   }
   html += "<a href='/admin'>← Back to Admin</a></div></body></html>";
   server.send(updated ? 200 : 400, "text/html", html);
+}
+
+// ============================================================================
+// v5 JSON API (controllers expose only API + metrics; CORS-enabled so the
+// standalone admin UI can call each device directly from the browser).
+// ============================================================================
+
+// Minimal CORS-aware JSON sender + preflight handler.
+void apiRespond(int code, String body) {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  server.send(code, "application/json", body);
+}
+
+void handleApiOptions() {
+  server.sendHeader("Access-Control-Allow-Origin", "*");
+  server.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  server.send(204, "text/plain", "");
+}
+
+// Extract a value for `key` from a flat JSON object (strings or numbers, no nesting).
+String jsonArg(String body, String key) {
+  int i = body.indexOf("\"" + key + "\"");
+  if (i < 0) return "";
+  int c = body.indexOf(":", i);
+  if (c < 0) return "";
+  int s = c + 1;
+  while (s < body.length() && (body[s] == ' ' || body[s] == '\t')) s++;
+  if (body[s] == '"') {
+    int e = body.indexOf("\"", s + 1);
+    if (e < 0) return "";
+    return body.substring(s + 1, e);
+  }
+  int e = s;
+  while (e < body.length() && body[e] != ',' && body[e] != '}' && body[e] != '\n' && body[e] != '\r') e++;
+  return body.substring(s, e);
+}
+
+void handleRoot() {
+  String json = "{\"name\":\"" + String(plantName) + "\",\"version\":\"5.0\",\"mdns\":\"_plantmon._tcp.local\",\"endpoints\":[\"/metrics\",\"/api/status\",\"/api/config\",\"/api/action\"]}";
+  apiRespond(200, json);
+}
+
+void handleApiStatus() {
+  int moisture = readMoisture();
+  int ledState = getLedState(moisture);
+  String json = "{";
+  json += "\"plantName\":\"" + String(plantName) + "\",";
+  json += "\"hostname\":\"" + (hostname.length() > 0 ? hostname : plantName) + "\",";
+  json += "\"mac\":\"" + WiFi.macAddress() + "\",";
+  json += "\"ip\":\"" + WiFi.localIP().toString() + "\",";
+  json += "\"version\":\"5.0\",";
+  json += "\"moisture\":" + String(moisture) + ",";
+  json += "\"raw\":" + String(lastSensorRaw) + ",";
+  json += "\"sensorFault\":" + String(sensorFault ? 1 : 0) + ",";
+  json += "\"threshold\":" + String(moistureThreshold) + ",";
+  json += "\"ledState\":" + String(ledState) + ",";
+  json += "\"ledEnabled\":" + String(ledEnabled ? 1 : 0) + ",";
+  json += "\"pumpEnabled\":" + String(pumpEnabled ? 1 : 0) + ",";
+  json += "\"pumpState\":" + String(digitalRead(relayPin) == LOW ? 1 : 0) + ",";
+  json += "\"pumpSafetyError\":" + String(pumpSafetyError ? 1 : 0) + ",";
+  json += "\"wifiConnected\":" + String(WiFi.status() == WL_CONNECTED ? 1 : 0) + ",";
+  json += "\"wifiRssi\":" + String(WiFi.RSSI()) + ",";
+  json += "\"uptime\":" + String(millis() / 1000) + ",";
+  json += "\"dryValue\":" + String(dryValue) + ",";
+  json += "\"wetValue\":" + String(wetValue) + ",";
+  json += "\"pumpActivations\":" + String(pumpActivations) + ",";
+  json += "\"pumpActiveSeconds\":" + String(pumpActiveSeconds);
+  json += "}";
+  apiRespond(200, json);
+}
+
+void handleApiConfigGet() {
+  String json = "{";
+  json += "\"plantName\":\"" + String(plantName) + "\",";
+  json += "\"hostname\":\"" + hostname + "\",";
+  json += "\"moistureThreshold\":" + String(moistureThreshold) + ",";
+  json += "\"wateringDuration\":" + String(wateringDuration) + ",";
+  json += "\"dryValue\":" + String(dryValue) + ",";
+  json += "\"wetValue\":" + String(wetValue) + ",";
+  json += "\"pumpEnabled\":" + String(pumpEnabled ? 1 : 0) + ",";
+  json += "\"ledEnabled\":" + String(ledEnabled ? 1 : 0);
+  json += "}";
+  apiRespond(200, json);
+}
+
+void handleApiConfigPost() {
+  String body = server.arg("plain");
+  bool updated = false;
+  String msg = "";
+
+  String plant = jsonArg(body, "plantName");
+  if (plant.length() > 0) {
+    if (plant.length() <= 20) { plantName = plant; updated = true; }
+    else msg += "Invalid plantName; ";
+  }
+  if (body.indexOf("hostname") >= 0) {
+    String hn = jsonArg(body, "hostname");
+    if (hn.length() <= 20 && hn.indexOf(" ") < 0) {
+      bool valid = (hn.length() == 0);
+      for (unsigned int i = 0; i < hn.length(); i++) {
+        char c = hn.charAt(i);
+        if (isAlphaNumeric(c) || c == '_') valid = true; else { valid = false; break; }
+      }
+      if (valid) { hostname = hn; updated = true; }
+      else msg += "Invalid hostname; ";
+    } else msg += "Invalid hostname; ";
+  }
+  String th = jsonArg(body, "moistureThreshold");
+  if (th.length() > 0) {
+    int v = th.toInt();
+    if (v >= 0 && v <= 100) { moistureThreshold = v; updated = true; }
+    else msg += "Invalid threshold; ";
+  }
+  String wd = jsonArg(body, "wateringDuration");
+  if (wd.length() > 0) {
+    unsigned long v = wd.toInt();
+    if (v >= 1000 && v <= 30000) { wateringDuration = v; updated = true; }
+    else msg += "Invalid duration; ";
+  }
+  String dv = jsonArg(body, "dryValue");
+  String wv = jsonArg(body, "wetValue");
+  if (dv.length() > 0 || wv.length() > 0) {
+    int nd = dv.length() > 0 ? dv.toInt() : dryValue;
+    int nw = wv.length() > 0 ? wv.toInt() : wetValue;
+    if (nd > nw && nd <= 1024 && nw >= 0) { dryValue = nd; wetValue = nw; updated = true; }
+    else msg += "Invalid calibration; ";
+  }
+
+  if (updated) {
+    saveSettings();
+    String macSuffix = WiFi.macAddress().substring(12);
+    macSuffix.replace(":", "");
+    String otaHostname = (hostname.length() > 0 ? hostname : plantName) + "-" + macSuffix;
+    otaHostname.replace(" ", "_");
+    ArduinoOTA.setHostname(otaHostname.c_str());
+    ArduinoOTA.begin();
+    setupMDNS();
+  }
+  if (msg.length() == 0) msg = "ok";
+  apiRespond(updated ? 200 : 400,
+             "{\"updated\":" + String(updated ? 1 : 0) + ",\"message\":\"" + msg + "\"}");
+}
+
+void handleApiAction() {
+  String body = server.arg("plain");
+  String action = jsonArg(body, "action");
+  String msg = "";
+  int code = 200;
+
+  if (action == "triggerPump") {
+    if (pumpSafetyError) { msg = "SAFETY ERROR"; code = 400; }
+    else if (!pumpEnabled) { msg = "Pump disabled"; code = 400; }
+    else {
+      unsigned long currentTime = millis();
+      if (currentTime - lastPumpTime >= pumpCooldown) {
+        pumpActivations++;
+        unsigned long startTime = millis();
+        bool success = runPumpSafely(wateringDuration);
+        if (success) {
+          lastPumpTime = millis();
+          pumpActiveSeconds += (lastPumpTime - startTime) / 1000;
+          msg = "Pump triggered";
+        } else { msg = "SAFETY ERROR: " + safetyErrorMessage; code = 500; }
+      } else { msg = "Pump on cooldown"; code = 400; }
+    }
+  } else if (action == "togglePumpEnable") {
+    pumpEnabled = !pumpEnabled;
+    digitalWrite(relayPin, HIGH);
+    saveSettings();
+    msg = "Pump " + String(pumpEnabled ? "enabled" : "disabled");
+  } else if (action == "toggleLedEnable") {
+    ledEnabled = !ledEnabled;
+    if (!ledEnabled) {
+      digitalWrite(ledRedPin, LOW);
+      digitalWrite(ledYellowPin, LOW);
+      digitalWrite(ledGreenPin, LOW);
+    }
+    saveSettings();
+    msg = "LED " + String(ledEnabled ? "enabled" : "disabled");
+  } else if (action == "resetCounter") {
+    pumpActivations = 0;
+    pumpActiveSeconds = 0;
+    msg = "Counters reset";
+  } else if (action == "testLeds") {
+    int seq[] = {ledRedPin, ledYellowPin, ledGreenPin};
+    for (int i = 0; i < 3; i++) {
+      digitalWrite(ledRedPin, LOW);
+      digitalWrite(ledYellowPin, LOW);
+      digitalWrite(ledGreenPin, LOW);
+      digitalWrite(seq[i], HIGH);
+      delay(600);
+    }
+    digitalWrite(ledRedPin, LOW);
+    digitalWrite(ledYellowPin, LOW);
+    digitalWrite(ledGreenPin, LOW);
+    msg = "LED test complete";
+  } else {
+    msg = "Unknown action";
+    code = 400;
+  }
+  apiRespond(code, "{\"action\":\"" + action + "\",\"message\":\"" + msg + "\"}");
+}
+
+// Advertise a DNS-SD service so the admin UI can discover all controllers on the LAN.
+void setupMDNS() {
+  String base = (hostname.length() > 0 ? hostname : plantName);
+  base.replace(" ", "_");
+  if (MDNS.begin(base.c_str())) {
+    MDNS.addService("plantmon", "tcp", 80);
+    MDNS.addServiceTxt("plantmon", "tcp", "name", plantName.c_str());
+    MDNS.addServiceTxt("plantmon", "tcp", "mac", WiFi.macAddress().c_str());
+    MDNS.addServiceTxt("plantmon", "tcp", "version", "5.0");
+    Serial.println("mDNS service advertised: " + base);
+  } else {
+    Serial.println("mDNS begin failed");
+  }
 }

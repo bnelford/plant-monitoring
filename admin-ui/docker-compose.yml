@@ -1,0 +1,10 @@
+services:
+  plant-admin:
+    build: .
+    image: plant-monitor-admin:latest
+    # mDNS discovery relies on multicast, which does not traverse Docker's
+    # default bridge network. Host networking lets the container see the LAN's
+    # mDNS announcements from the controllers. On Windows/macOS Docker Desktop,
+    # host networking is limited — run on a Linux host (or use macvlan) there.
+    network_mode: host
+    restart: unless-stopped

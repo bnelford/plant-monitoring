@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plant Monitor Admin</title>
+<style>
+  :root { --bg:#0f1220; --card:#1a1f35; --txt:#e6e8f0; --muted:#9aa0b5; --green:#51cf66; --yellow:#ffd43b; --red:#fa5252; --accent:#667eea; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); padding:20px; }
+  h1 { font-size:20px; }
+  .toolbar { display:flex; gap:12px; align-items:center; margin-bottom:16px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:16px; }
+  .card { background:var(--card); border-radius:14px; padding:16px; box-shadow:0 4px 20px rgba(0,0,0,.3); }
+  .card h2 { margin:0 0 4px; font-size:16px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:10px; word-break:break-all; }
+  .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #ffffff10; font-size:13px; }
+  .dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:8px; vertical-align:middle; }
+  .dot.off{background:#555} .dot.green{background:var(--green);box-shadow:0 0 8px var(--green)} .dot.yellow{background:var(--yellow);box-shadow:0 0 8px var(--yellow)} .dot.red{background:var(--red);box-shadow:0 0 8px var(--red)}
+  .badge { padding:2px 8px; border-radius:10px; font-size:12px; }
+  .ok{background:#134e2a;color:#7bffb0} .warn{background:#5a3d00;color:#ffd98a} .err{background:#5a1313;color:#ff9b9b}
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  button { border:none; border-radius:8px; padding:8px 10px; font-size:12px; font-weight:600; cursor:pointer; color:#fff; background:var(--accent); }
+  button.warn{background:#ff922b} button.danger{background:#fa5252} button.info{background:#4dabf7}
+  button:disabled{opacity:.5;cursor:default}
+  .cfg { margin-top:12px; display:grid; gap:8px; }
+  .cfg label{font-size:12px;color:var(--muted)} .cfg input{width:100%;padding:8px;border-radius:8px;border:1px solid #ffffff20;background:#0f1220;color:var(--txt)}
+  .status-line{font-size:12px;color:var(--muted)}
+  .err-card{opacity:.6}
+</style>
+</head>
+<body>
+<h1>🌱 Plant Monitor Admin</h1>
+<div class="toolbar"><span id="count">Discovering devices…</span></div>
+<div class="grid" id="grid"></div>
+<script>
+const STATE = {
+  0:{t:"Off",c:"off"}, 1:{t:"Good (green solid)",c:"green"},
+  2:{t:"Mildly over (yellow solid)",c:"yellow"}, 3:{t:"Severely over (red solid)",c:"red"},
+  4:{t:"Mildly under (yellow blink)",c:"yellow"}, 5:{t:"Severely under (red blink)",c:"red"},
+  6:{t:"Fault",c:"red"}
+};
+const DISCOVER_MS = 5000, STATUS_MS = 5000;
+const devices = {}; // name -> {meta, data, error}
+
+async function discover(){
+  try{
+    const list = await (await fetch('/api/discover')).json();
+    list.forEach(d => {
+      if(!devices[d.name]) devices[d.name] = {meta:d, data:null, error:null};
+      else devices[d.name].meta = d;
+    });
+    document.getElementById('count').textContent = Object.keys(devices).length + ' device(s) tracked';
+    render(); pollStatus();
+  }catch(e){ document.getElementById('count').textContent = 'Discovery error: '+e; }
+}
+async function pollStatus(){
+  for(const name in devices){
+    const d = devices[name];
+    if(!d.meta.host) continue;
+    try{
+      d.data = await (await fetch(d.meta.host + '/api/status', {headers:{'Accept':'application/json'}})).json();
+      d.error = null;
+    }catch(e){ d.error = String(e); }
+  }
+  render();
+}
+function render(){
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  const names = Object.keys(devices);
+  if(names.length === 0){
+    grid.innerHTML = '<div class="status-line">No controllers discovered yet. They advertise via mDNS (_plantmon._tcp). Ensure this host is on the same LAN and the container uses host networking.</div>';
+    return;
+  }
+  names.forEach(n => grid.appendChild(card(devices[n])));
+}
+function card(d){
+  const el = document.createElement('div');
+  const m = d.meta||{}, data = d.data||{};
+  const st = STATE[data.ledState] || {t:'?',c:'off'};
+  el.className = 'card' + (d.error ? ' err-card' : '');
+  const name = (m.txt && m.txt.name) ? m.txt.name : (m.name||'?');
+  const mac = (m.txt && m.txt.mac) ? m.txt.mac : '?';
+  let h = `<h2>${esc(name)}</h2>`;
+  h += `<div class="sub">${m.ip||'?'} · MAC ${mac} · ${m.host||'unreachable'}</div>`;
+  if(d.error){ h += `<div class="status-line" style="color:#ff9b9b">Status error: ${esc(d.error)}</div>`; }
+  else if(data.moisture!==undefined){
+    h += `<div class="row"><span>Moisture</span><span>${data.moisture}% <span class="status-line">(raw ${data.raw})</span>${data.sensorFault?' <span class="badge err">SENSOR FAULT</span>':''}</span></div>`;
+    h += `<div class="row"><span>Status LED</span><span><span class="dot ${st.c}"></span>${st.t}</span></div>`;
+    h += `<div class="row"><span>Pump</span><span>${data.pumpState?'<span class="badge warn">Active</span>':'<span class="badge ok">Off</span>'} ${data.pumpEnabled?'':'<span class="badge err">Disabled</span>'}</span></div>`;
+    h += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
+    h += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
+  } else { h += `<div class="status-line">Loading status…</div>`; }
+  h += `<div class="btns">
+    <button class="info" onclick="act('${esc(m.name)}','triggerPump',this)">Trigger Pump</button>
+    <button class="warn" onclick="act('${esc(m.name)}','togglePumpEnable',this)">Toggle Pump</button>
+    <button class="warn" onclick="act('${esc(m.name)}','toggleLedEnable',this)">Toggle LED</button>
+    <button class="info" onclick="act('${esc(m.name)}','testLeds',this)">Test LEDs</button>
+    <button class="danger" onclick="act('${esc(m.name)}','resetCounter',this)">Reset Counters</button>
+  </div>`;
+  h += `<div class="cfg">
+    <label>Plant Name</label><input id="${m.name}-plantName" value="${attr(data.plantName||name)}">
+    <label>Hostname (optional)</label><input id="${m.name}-hostname" value="${attr(data.hostname||'')}" placeholder="blank = plant name">
+    <label>Moisture Threshold (%)</label><input id="${m.name}-moistureThreshold" type="number" value="${data.threshold!==undefined?data.threshold:''}">
+    <label>Watering Duration (ms)</label><input id="${m.name}-wateringDuration" type="number" value="${data.wateringDuration!==undefined?data.wateringDuration:''}">
+    <label>Dry (air) ADC</label><input id="${m.name}-dryValue" type="number" value="${data.dryValue!==undefined?data.dryValue:''}">
+    <label>Wet (water) ADC</label><input id="${m.name}-wetValue" type="number" value="${data.wetValue!==undefined?data.wetValue:''}">
+    <button onclick="saveCfg('${esc(m.name)}')">Save Settings</button>
+  </div>`;
+  el.innerHTML = h;
+  return el;
+}
+async function act(name, action, btn){
+  const d = devices[name]; if(!d || !d.meta.host) return;
+  btn.disabled = true;
+  try{
+    await fetch(d.meta.host + '/api/action', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action})});
+    setTimeout(pollStatus, 800);
+  }catch(e){ alert('Action failed: '+e); }
+  btn.disabled = false;
+}
+async function saveCfg(name){
+  const d = devices[name]; if(!d || !d.meta.host) return;
+  const v = id => document.getElementById(name+'-'+id).value;
+  const payload = {
+    plantName:v('plantName'), hostname:v('hostname'),
+    moistureThreshold:Number(v('moistureThreshold')),
+    wateringDuration:Number(v('wateringDuration')),
+    dryValue:Number(v('dryValue')), wetValue:Number(v('wetValue'))
+  };
+  try{
+    const r = await fetch(d.meta.host + '/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    const j = await r.json();
+    if(!j.updated) alert('Config rejected: '+j.message);
+    setTimeout(pollStatus, 800);
+  }catch(e){ alert('Save failed: '+e); }
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function attr(s){ return esc(s); }
+discover();
+setInterval(discover, DISCOVER_MS);
+setInterval(pollStatus, STATUS_MS);
+</script>
+</body>
+</html>

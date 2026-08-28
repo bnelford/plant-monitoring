@@ -31,6 +31,10 @@ green) so you can check a plant at a glance without opening Grafana.
   (raw≈0) moisture sensor; while faulted, automatic watering is suppressed and the
   fault LED blinks. Surfaced in the admin "Sensor Diagnostics" card, a **Test LEDs**
   button, and the `sensor_raw` / `sensor_fault` metrics.
+- **JSON API + mDNS discovery (v5.0)** — controllers expose only `/metrics` and a JSON
+  API (`/api/status`, `/api/config`, `/api/action`); they advertise via mDNS
+  (`_plantmon._tcp.local`). A separate Docker admin UI discovers and manages all
+  controllers on the LAN (multi-arch x86/ARM).
 
 ## Versions
 
@@ -42,7 +46,8 @@ green) so you can check a plant at a glance without opening Grafana.
 | [`v3.1`](../../releases/tag/v3.1) | Pump safety watchdog, enable/disable toggle, redesigned UI. |
 | [`v4.1`](../../releases/tag/v4.1) | Expanded 6-state LED (solid over/under, 1 Hz under-blink, 2 Hz fault), Wi-Fi auto-reconnect, EEPROM calibration, animated admin LED. |
 | [`v4.2`](../../releases/tag/v4.2) | Sensor wiring self-test (open/short → suppress auto-water + fault LED), `sensor_raw`/`sensor_fault` metrics, admin Sensor Diagnostics + Test LEDs, full MAC on admin, hostname tooltip. |
-| `main` | Tracks latest development (currently v4.2). |
+| [`v5.0`](../../releases/tag/v5.0) | Controllers now serve only `/metrics` + a JSON API; HTML admin removed. mDNS advertising (`_plantmon._tcp.local`) + CORS for direct browser access. Separate Docker admin UI (Flask + zeroconf) discovers and manages all controllers (multi-arch). |
+| `main` | Tracks latest development (currently v5.0). |
 
 ## Wiring
 
@@ -132,10 +137,10 @@ ADC, which `map()` clamps to **0% (bone dry)**, so the device would happily over
   suppressed** and the status LED shows the fault pattern (yellow+red, 2 Hz).
 - **Calibration check** — if the raw reading falls outside `[wetValue, dryValue]` the
   admin shows an *"Out of calibration — recalibrate"* warning.
-- **`/admin` → Sensor Diagnostics** card shows the raw ADC value, dry/wet calibration,
+- **Sensor Diagnostics** (in the admin UI) shows the raw ADC value, dry/wet calibration,
   and a wiring verdict (OK / OPEN / SHORT / out-of-calibration).
-- **`/admin` → Test LEDs** button cycles Red → Yellow → Green so you can confirm each
-  LED and its GPIO wiring at a glance.
+- **Test LEDs** button (in the admin UI) cycles Red → Yellow → Green so you can confirm
+  each LED and its GPIO wiring at a glance.
 - **Metrics**: `sensor_raw` (gauge, 0–1023) and `sensor_fault` (gauge, 0/1) for
   Grafana alerting.
 
@@ -156,20 +161,51 @@ Bill of materials used by this project:
 
 ## Web interface
 
-- **`/admin`** — status overview, configuration form, pump/LED toggles.
-- **`/metrics`** — Prometheus scrape endpoint (moisture, pump state, thresholds,
-  counters, LED state). Point Grafana/Prometheus here.
+As of **v5.0** the controller firmware serves **only** the Prometheus `/metrics`
+endpoint and a small JSON API — it no longer hosts an HTML admin page.
+
+- **`/metrics`** — Prometheus scrape endpoint (moisture, raw sensor ADC, sensor-fault
+  flag, pump state, thresholds, counters, LED state).
+- **`/api/status`** (GET) — current status as JSON.
+- **`/api/config`** (GET/POST) — read or update settings (JSON body).
+- **`/api/action`** (POST) — `triggerPump`, `togglePumpEnable`, `toggleLedEnable`,
+  `resetCounter`, `testLeds`, sent as JSON `{ "action": "..." }`.
+- **`/`** — tiny JSON info + endpoint list.
+
+All responses include CORS headers, so a browser can call each controller directly
+from the admin UI.
+
+### v5 Architecture
+
+```
+┌──────────────┐   mDNS (_plantmon._tcp)    ┌────────────────────────┐
+│ Controllers  │ ─── advertise service ───▶ │  Docker admin UI        │
+│ (ESP8266)    │                            │  (Flask + zeroconf)     │
+│  /metrics    │ ◀── JSON API (CORS) ──────│  - discovers all devices │
+│  /api/*      │ ─── JSON API ────────────▶ │  - multi-device dashboard│
+└──────────────┘                            └────────────────────────┘
+```
+
+- Controllers are headless: they expose data/control via the API and advertise
+  themselves on the LAN with mDNS so they need **zero pre-configured IPs**.
+- The admin UI runs in a container (`admin-ui/`) on any x86/ARM machine on the same
+  network, discovers every controller automatically, and talks to each one directly.
+- Build/run instructions: see [`admin-ui/README.md`](admin-ui/README.md).
+
+### Admin UI (separate Docker app)
+
+A standalone admin UI (`admin-ui/`) discovers all controllers via mDNS and provides
+the multi-device dashboard: live status, configuration forms, and action buttons.
 
 ## Screenshots
 
-The admin UI (`/admin`) and Prometheus endpoint (`/metrics`):
+`metrics.svg` shows the Prometheus endpoint shape (unchanged in v5). `admin.svg` is an
+illustrative mock of the device status panel — the live UI is now the Docker admin app
+(see [`admin-ui/`](admin-ui/)), which renders one card per discovered controller:
 
-![Admin interface](admin.svg)
+![Admin interface (illustrative)](admin.svg)
 
 ![Metrics endpoint](metrics.svg)
-
-> Rendered from the firmware's own HTML/CSS with sample values — flash a device
-> to capture live data from your own plant.
 
 ## Flashing
 
