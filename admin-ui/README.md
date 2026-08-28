@@ -96,9 +96,54 @@ The spec documents both the admin `/api/discover` endpoint and every controller 
 (`/`, `/metrics`, `/api/status`, `/api/config`, `/api/action`). In Swagger UI, switch the
 server dropdown to a controller's IP (default port 80) to try the controller calls.
 
+## Prometheus service discovery (file_sd)
+
+Instead of maintaining a static list of controller IPs in Prometheus, the app can
+act as a target generator. Set `TARGETS_FILE` to a path and it writes a
+`file_sd`-compatible JSON list of every freshly discovered controller, tagging each
+with a `plant` label (from the mDNS TXT `name`) so Grafana can filter by plant name
+rather than IP/host.
+
+`prometheus.yml`:
+
+```yaml
+scrape_configs:
+  - job_name: 'plant-monitors'
+    scrape_interval: 15s
+    file_sd_configs:
+      - files: ['/etc/prometheus/plant-targets.json']
+        refresh_interval: 30s
+```
+
+Run with:
+
+```bash
+TARGETS_FILE=/etc/prometheus/plant-targets.json PORT=8088 python3 app.py
+```
+
+Or in Docker, bind-mount the Prometheus config dir and point at it:
+
+```yaml
+environment:
+  - TARGETS_FILE=/prom-cfg/plant-targets.json
+volumes:
+  - /home/bnelford/prometheus/prometheus:/prom-cfg
+```
+
+The file updates within ~30s as controllers join/leave — no Prometheus reload needed.
+A generated entry looks like:
+
+```json
+[{"targets":["192.168.1.248:80"],"labels":{"plant":"Money Tree","mac":"2C:F4:32:79:F2:5C"}}]
+```
+
+> **Grafana note:** if you previously scraped each plant with its own `job_name`
+> (`job="eva"`, `job="wall-e"`, …), switch panels to `job="plant-monitors"` and filter
+> by the `plant` label (e.g. `soil_moisture_percentage{plant="Money Tree"}`).
+
 ## Files
 
-- `app.py` — Flask server: serves the SPA, `/api/discover` (mDNS browse results), and the Swagger UI at `/docs`.
+- `app.py` — Flask server: serves the SPA, `/api/discover` (mDNS browse results), `/api/targets` (Prometheus `file_sd` JSON), the Swagger UI at `/docs`, and (when `TARGETS_FILE` is set) writes that targets file in the background.
 - `static/index.html` — the single-page admin UI (vanilla JS, no build step).
 - `openapi.json` — OpenAPI 3.0 spec for both the admin and controller APIs.
 - `Dockerfile` — minimal `python:3.12-slim` image (multi-arch: x86_64, arm64, arm/v7).

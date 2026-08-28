@@ -119,20 +119,27 @@ def targets():
 
 
 def _targets_writer():
+    # Poll quickly until the first discovery, then settle into the configured cadence.
+    # Avoids writing an empty [] on boot that would briefly drop all targets.
+    interval = 5
     while True:
         try:
             if TARGETS_FILE:
                 data = build_targets()
-                directory = os.path.dirname(TARGETS_FILE)
-                if directory:
-                    os.makedirs(directory, exist_ok=True)
-                tmp = TARGETS_FILE + ".tmp"
-                with open(tmp, "w") as f:
-                    json.dump(data, f, indent=2)
-                os.replace(tmp, TARGETS_FILE)
+                if data:
+                    directory = os.path.dirname(TARGETS_FILE)
+                    if directory:
+                        os.makedirs(directory, exist_ok=True)
+                    tmp = TARGETS_FILE + ".tmp"
+                    with open(tmp, "w") as f:
+                        json.dump(data, f, indent=2)
+                    os.replace(tmp, TARGETS_FILE)
+                    interval = TARGETS_WRITE_INTERVAL
+                else:
+                    interval = 5
         except Exception as e:
             print("targets writer error:", e, flush=True)
-        time.sleep(TARGETS_WRITE_INTERVAL)
+        time.sleep(interval)
 
 
 if __name__ == "__main__":
