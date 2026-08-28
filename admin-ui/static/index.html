@@ -121,7 +121,7 @@ async function discover(){
       else devices[d.name].meta = d;
     });
     pollStatus();
-  }catch(e){ toast('Discovery error: '+e, 'err'); }
+  }catch(e){ toast('Discovery error: '+e, 'err'); render(); }
 }
 async function pollStatus(){
   for(const name in devices){
@@ -308,6 +308,7 @@ function toast(msg, kind){
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function attr(s){ return esc(s); }
 
+render();          // show the "waiting" screen immediately on load
 discover();
 setInterval(discover, DISCOVER_MS);
 setInterval(pollStatus, STATUS_MS);
