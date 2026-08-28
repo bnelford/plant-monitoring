@@ -54,6 +54,17 @@
   .cfg input{width:100%;padding:8px;border-radius:8px;border:1px solid #ffffff20;background:#0f1220;color:var(--txt)}
   .cfg .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .footer { color:var(--muted); font-size:12px; margin-top:18px; }
+  .empty { grid-column:1 / -1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           padding:70px 20px; text-align:center; color:var(--muted); }
+  .empty .seed { font-size:40px; line-height:1; animation:pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{transform:scale(1);opacity:.7} 50%{transform:scale(1.3);opacity:1} }
+  .empty h3 { color:var(--txt); font-weight:600; margin:16px 0 6px; font-size:18px; }
+  .empty .sub { font-size:13px; max-width:420px; }
+  .empty .ring { width:46px; height:46px; border-radius:50%; margin-top:22px;
+                 border:5px solid #ffffff1a; border-top-color:var(--accent); animation:spin 1.1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .dots::after { content:''; animation:dots 1.4s steps(4,end) infinite; }
+  @keyframes dots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
   .toasts { position:fixed; right:16px; bottom:16px; display:flex; flex-direction:column; gap:8px; z-index:10; }
   .toast { padding:10px 14px; border-radius:10px; font-size:13px; background:#232842; color:var(--txt);
            box-shadow:0 4px 16px rgba(0,0,0,.4); border-left:4px solid var(--accent); }
@@ -146,7 +157,12 @@ function render(){
   const grid = document.getElementById('grid');
   grid.innerHTML = '';
   if(names.length === 0){
-    grid.innerHTML = '<div class="footer">No controllers yet. They advertise via mDNS on the LAN, or add one by IP above.</div>';
+    grid.innerHTML = `<div class="empty">
+      <div class="seed">🌱</div>
+      <h3>Waiting for plant monitors to check in<span class="dots"></span></h3>
+      <div class="sub">They advertise via mDNS on your LAN. Discovery is running — if a monitor can't be reached automatically, add it by IP in the box above.</div>
+      <div class="ring"></div>
+    </div>`;
     return;
   }
   // faults first, then by name
