@@ -84,10 +84,23 @@ container-side mDNS.
 
 All responses include `Access-Control-Allow-Origin: *`.
 
+## API documentation (Swagger UI)
+
+This app serves an interactive OpenAPI page — no internet required (Swagger UI assets
+are bundled into the image):
+
+- **Swagger UI:** <http://&lt;this-host&gt;:8088/docs>
+- **Raw OpenAPI spec:** <http://&lt;this-host&gt;:8088/spec.json> (import into Postman/Insomnia)
+
+The spec documents both the admin `/api/discover` endpoint and every controller endpoint
+(`/`, `/metrics`, `/api/status`, `/api/config`, `/api/action`). In Swagger UI, switch the
+server dropdown to a controller's IP (default port 80) to try the controller calls.
+
 ## Files
 
-- `app.py` — Flask server: serves the SPA and `/api/discover` (mDNS browse results).
+- `app.py` — Flask server: serves the SPA, `/api/discover` (mDNS browse results), and the Swagger UI at `/docs`.
 - `static/index.html` — the single-page admin UI (vanilla JS, no build step).
+- `openapi.json` — OpenAPI 3.0 spec for both the admin and controller APIs.
 - `Dockerfile` — minimal `python:3.12-slim` image (multi-arch: x86_64, arm64, arm/v7).
 - `docker-compose.yml` — builds and runs with host networking.
-- `requirements.txt` — `flask`, `zeroconf`.
+- `requirements.txt` — `flask`, `zeroconf`, `flask-swagger-ui`.

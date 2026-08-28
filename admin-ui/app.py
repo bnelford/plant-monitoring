@@ -1,4 +1,6 @@
 from flask import Flask, send_from_directory, jsonify
+from flask_swagger_ui import get_swaggerui_blueprint
+import json
 import os
 import threading
 import time
@@ -8,6 +10,22 @@ app = Flask(__name__, static_folder="static")
 
 SERVICE_TYPE = "_plantmon._tcp.local."
 STALE_SECONDS = 300
+
+# --- OpenAPI / Swagger UI (bundled, no CDN) ---
+HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(HERE, "openapi.json")) as _f:
+    OPENAPI_SPEC = json.load(_f)
+
+@app.route("/spec.json")
+def spec():
+    return jsonify(OPENAPI_SPEC)
+
+SWAGGER_URL = "/docs"
+API_URL = "/spec.json"
+swaggerui_blueprint = get_swaggerui_blueprint(
+    SWAGGER_URL, API_URL, config={"app_name": "Plant Monitor API"}
+)
+app.register_blueprint(swaggerui_blueprint, url_prefix=SWAGGER_URL)
 
 # Registry of discovered controllers, keyed by mDNS service name.
 devices = {}

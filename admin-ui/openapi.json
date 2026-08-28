@@ -1,0 +1,218 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Plant Monitor API",
+    "version": "5.0",
+    "description": "APIs for the ESP8266 plant monitors and the discovery/admin proxy.\n\n- **Controller endpoints** are served by each ESP8266 (default port 80). Point the server URL at a controller's IP.\n- **Admin endpoints** are served by this Flask discovery app."
+  },
+  "servers": [
+    { "url": "http://<controller-ip>", "description": "ESP8266 controller (default port 80)" },
+    { "url": "http://localhost:8088", "description": "This admin/discovery app" }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": ["controller"],
+        "summary": "Controller info",
+        "responses": {
+          "200": {
+            "description": "Device identification and health",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Info" } } }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "tags": ["controller"],
+        "summary": "Prometheus metrics",
+        "responses": {
+          "200": {
+            "description": "Prometheus text exposition format",
+            "content": { "text/plain": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/api/status": {
+      "get": {
+        "tags": ["controller"],
+        "summary": "Current status",
+        "responses": {
+          "200": {
+            "description": "Live sensor/state status",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["controller"],
+        "summary": "Return current status (alias of GET)",
+        "responses": {
+          "200": {
+            "description": "Live status",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } }
+          }
+        }
+      }
+    },
+    "/api/config": {
+      "get": {
+        "tags": ["controller"],
+        "summary": "Current configuration",
+        "responses": {
+          "200": {
+            "description": "Stored configuration",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Config" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["controller"],
+        "summary": "Update configuration",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Update result",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigResult" } } }
+          }
+        }
+      }
+    },
+    "/api/action": {
+      "post": {
+        "tags": ["controller"],
+        "summary": "Trigger a device action",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActionInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Action result",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActionResult" } } }
+          }
+        }
+      }
+    },
+    "/api/discover": {
+      "get": {
+        "tags": ["admin"],
+        "summary": "List controllers discovered via mDNS",
+        "responses": {
+          "200": {
+            "description": "Discovered devices",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Device" } } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Info": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "mac": { "type": "string" },
+          "version": { "type": "string" },
+          "ip": { "type": "string" },
+          "uptime": { "type": "integer", "description": "Milliseconds since boot" },
+          "freeHeap": { "type": "integer", "description": "Free heap in bytes" }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "mac": { "type": "string" },
+          "plantName": { "type": "string" },
+          "hostname": { "type": "string", "nullable": true },
+          "ip": { "type": "string" },
+          "moisture": { "type": "number", "description": "Soil moisture %" },
+          "raw": { "type": "integer", "description": "Raw ADC reading" },
+          "threshold": { "type": "number", "description": "Moisture threshold %" },
+          "pumpState": { "type": "integer", "description": "1 = pump active, 0 = off" },
+          "pumpEnabled": { "type": "boolean" },
+          "pumpSafetyError": { "type": "boolean", "description": "Pump stuck-on safety trip" },
+          "ledEnabled": { "type": "boolean" },
+          "ledState": {
+            "type": "integer",
+            "description": "0=off, 1=green(good), 2=yellow(mild over), 3=red(severe over), 4=yellow blink(mild under), 5=red blink(severe under), 6=fault"
+          },
+          "sensorFault": { "type": "boolean", "description": "Wiring self-test failed (open/short)" },
+          "wifiConnected": { "type": "boolean" },
+          "wifiRssi": { "type": "integer", "description": "dBm" },
+          "dryValue": { "type": "integer", "description": "ADC value in air (calibration)" },
+          "wetValue": { "type": "integer", "description": "ADC value in water (calibration)" },
+          "wateringDuration": { "type": "integer", "description": "Pump run time, ms" },
+          "activationCount": { "type": "integer" },
+          "activeMsTotal": { "type": "integer", "description": "Cumulative pump run time, ms" }
+        }
+      },
+      "Config": {
+        "type": "object",
+        "properties": {
+          "plantName": { "type": "string" },
+          "hostname": { "type": "string", "nullable": true },
+          "moistureThreshold": { "type": "number" },
+          "wateringDuration": { "type": "integer" },
+          "pumpEnabled": { "type": "boolean" },
+          "ledEnabled": { "type": "boolean" },
+          "dryValue": { "type": "integer" },
+          "wetValue": { "type": "integer" }
+        }
+      },
+      "ConfigInput": {
+        "type": "object",
+        "properties": {
+          "plantName": { "type": "string" },
+          "hostname": { "type": "string", "nullable": true },
+          "moistureThreshold": { "type": "number" },
+          "wateringDuration": { "type": "integer" },
+          "dryValue": { "type": "integer" },
+          "wetValue": { "type": "integer" }
+        }
+      },
+      "ConfigResult": {
+        "type": "object",
+        "properties": {
+          "updated": { "type": "boolean" },
+          "message": { "type": "string", "nullable": true }
+        }
+      },
+      "ActionInput": {
+        "type": "object",
+        "required": ["action"],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["triggerPump", "togglePumpEnable", "toggleLedEnable", "resetCounter", "testLeds"]
+          }
+        }
+      },
+      "ActionResult": {
+        "type": "object",
+        "properties": {
+          "action": { "type": "string" },
+          "message": { "type": "string", "nullable": true }
+        }
+      },
+      "Device": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "ip": { "type": "string" },
+          "port": { "type": "integer" },
+          "host": { "type": "string", "description": "Base URL, e.g. http://10.0.0.5:80" },
+          "txt": {
+            "type": "object",
+            "description": "mDNS TXT records (name, mac, version)"
+          }
+        }
+      }
+    }
+  }
+}
