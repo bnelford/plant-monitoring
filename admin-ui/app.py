@@ -1,4 +1,5 @@
 from flask import Flask, send_from_directory, jsonify
+import os
 import threading
 import time
 from zeroconf import Zeroconf, ServiceBrowser, ServiceListener
@@ -66,4 +67,7 @@ def discover():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8080)
+    # Override with the PORT environment variable (useful when 8080 is taken or
+    # when running several services on a host-networked container).
+    port = int(os.environ.get("PORT", "8080"))
+    app.run(host="0.0.0.0", port=port)

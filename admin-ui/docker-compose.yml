@@ -7,4 +7,8 @@ services:
     # mDNS announcements from the controllers. On Windows/macOS Docker Desktop,
     # host networking is limited — run on a Linux host (or use macvlan) there.
     network_mode: host
+    # The app listens on PORT (default 8080). Change it here if that port is
+    # already in use on the host (host networking binds it directly).
+    environment:
+      - PORT=8088
     restart: unless-stopped

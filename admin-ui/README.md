@@ -19,7 +19,16 @@ cd admin-ui
 docker compose up -d --build
 ```
 
-Then open **http://&lt;this-host&gt;:8080**.
+Then open **http://&lt;this-host&gt;:8088** (the container listens on `PORT`, default 8080;
+the compose file overrides it to `8088` since `network_mode: host` binds the port
+directly on the host).
+
+To use a different port, set it in `docker-compose.yml`:
+
+```yaml
+environment:
+  - PORT=9000
+```
 
 > **Networking note:** mDNS uses multicast, which does not cross Docker's default bridge
 > network. The compose file uses `network_mode: host` so the container shares the host's

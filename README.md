@@ -190,7 +190,8 @@ from the admin UI.
   themselves on the LAN with mDNS so they need **zero pre-configured IPs**.
 - The admin UI runs in a container (`admin-ui/`) on any x86/ARM machine on the same
   network, discovers every controller automatically, and talks to each one directly.
-- Build/run instructions: see [`admin-ui/README.md`](admin-ui/README.md).
+- Build/run instructions: see [`admin-ui/README.md`](admin-ui/README.md). The container
+  listens on `PORT` (default 8080; the compose file uses `8088`).
 
 ### Admin UI (separate Docker app)
 
