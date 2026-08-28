@@ -64,6 +64,7 @@
   <div class="chips" id="summary"></div>
   <div class="spacer"></div>
   <div class="add">
+    <button class="info" onclick="waterAllDry()">💧 Water all dry</button>
     <input id="manualIp" placeholder="Add controller IP (no mDNS)" size="22">
     <button class="ghost" onclick="addManual()">Add</button>
     <button class="ghost" onclick="discover()">↻ Refresh</button>
@@ -115,11 +116,28 @@ async function pollStatus(){
     try{
       d.data = await (await fetch(d.meta.host + '/api/status', {headers:{'Accept':'application/json'}})).json();
       d.error = null;
+      d.lastPoll = Date.now();
     }catch(e){ d.error = String(e); }
   }
   render();
 }
 
+function severity(d){
+  if(d.error) return 5;                       // offline last
+  const s = d.data; if(!s || s.moisture===undefined) return 4;
+  if(s.sensorFault || s.ledState===6) return 0; // critical fault
+  if(s.ledState===5 || s.ledState===3) return 1; // needs water / over-watered
+  if(s.ledState===4 || s.ledState===2) return 2; // mild
+  return 3;                                     // OK
+}
+function ago(ts){
+  if(!ts) return '—';
+  const s = Math.round((Date.now()-ts)/1000);
+  if(s < 5) return 'just now';
+  if(s < 60) return s+'s ago';
+  if(s < 3600) return Math.floor(s/60)+'m ago';
+  return Math.floor(s/3600)+'h ago';
+}
 function render(){
   const names = Object.keys(devices);
   updateSummary(names);
@@ -129,7 +147,9 @@ function render(){
     grid.innerHTML = '<div class="footer">No controllers yet. They advertise via mDNS on the LAN, or add one by IP above.</div>';
     return;
   }
-  names.sort().forEach(n => grid.appendChild(card(devices[n])));
+  // faults first, then by name
+  names.sort((a,b)=>{ const sa=severity(devices[a]), sb=severity(devices[b]); return sa!==sb ? sa-sb : a.localeCompare(b); });
+  names.forEach(n => grid.appendChild(card(devices[n])));
 }
 
 function updateSummary(names){
@@ -158,7 +178,8 @@ function card(d){
   const mac  = (m.txt && m.txt.mac) ? m.txt.mac : '?';
 
   let html = `<span class="pill ${h.c}">${h.t}</span><h2>${esc(name)}</h2>`;
-  html += `<div class="host">${m.ip||'?'} · MAC ${mac}</div>`;
+  const stale = d.lastPoll ? (' · updated ' + ago(d.lastPoll)) : '';
+  html += `<div class="host">${m.ip||'?'} · MAC ${mac}${d.error ? ' · offline' : stale}</div>`;
 
   if(d.error){
     html += `<div class="row"><span>Status</span><span class="badge err">Unreachable</span></div>`;
@@ -234,6 +255,27 @@ function addManual(){
   devices[ip] = {meta:{name:ip, ip:ip, host:'http://'+ip, txt:{name:ip}}, data:null, error:null};
   document.getElementById('manualIp').value='';
   pollStatus();
+}
+async function waterAllDry(){
+  const targets = Object.keys(devices).filter(n => {
+    const d = devices[n];
+    if(!d.meta.host || d.error || !d.data) return false;
+    const s = d.data;
+    return (s.ledState===4 || s.ledState===5) && s.pumpEnabled && !s.pumpSafetyError && !s.sensorFault;
+  });
+  if(targets.length === 0){ toast('No dry controllers eligible to water', 'err'); return; }
+  toast('Watering ' + targets.length + ' controller(s)…');
+  let ok = 0, fail = 0;
+  await Promise.all(targets.map(async n => {
+    const d = devices[n];
+    try{
+      const r = await fetch(d.meta.host + '/api/action', {method:'POST',
+        headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:'triggerPump'})});
+      if(r.ok) ok++; else fail++;
+    }catch(e){ fail++; }
+  }));
+  toast('Watered ' + ok + ' controller(s)' + (fail ? ('; ' + fail + ' failed') : ''), fail ? 'err' : 'ok');
+  setTimeout(pollStatus, 1500);
 }
 function toast(msg, kind){
   const t = document.createElement('div');
