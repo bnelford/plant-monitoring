@@ -101,13 +101,14 @@ server dropdown to a controller's IP (default port 80) to try the controller cal
 Instead of maintaining a static list of controller IPs in Prometheus, the app can
 act as a target generator. Set `TARGETS_FILE` to a path and it writes a
 `file_sd`-compatible JSON list of every freshly discovered controller. Each target is
-labeled with `controller` (the device hostname, e.g. `eva`, `wall-e`) which Prometheus
-relabels to the `job` label, plus a friendly `plant` label (from the mDNS TXT `name`)
-so Grafana can filter by plant name instead of IP.
+labeled only with `controller` (the device hostname, e.g. `eva`, `wall-e`); Prometheus
+relabels that to the `job` label.
 
-Because each controller keeps its own `job` (`eva`, `wall-e`, `moe`, …), the time
-series **continue the historical per-device series** — no data is lost when you switch
-from static per-plant jobs to this dynamic setup.
+No extra labels are added on purpose: the new series then have the **exact same label
+set** (`job` + `instance`) as your historical per-device series, so Prometheus merges
+them into one **continuous** series — no duplicated/orphaned data when you switch from
+static per-plant jobs to this dynamic setup. Plant names are still available in the
+admin UI and `/api/discover`.
 
 `prometheus.yml`:
 
@@ -146,13 +147,14 @@ The file updates within ~30s as controllers join/leave — no Prometheus reload 
 A generated entry looks like:
 
 ```json
-[{"targets":["192.168.1.248:80"],"labels":{"controller":"eva","plant":"Money Tree","mac":"2C:F4:32:79:F2:5C"}}]
+[{"targets":["192.168.1.248:80"],"labels":{"controller":"eva"}}]
 ```
 
 > **Grafana note:** your existing dashboards that query by `job="eva"` (etc.) keep
 > working — the new data is written under the same `job` label, so history is
-> continuous. You can additionally filter by the `plant` label
-> (e.g. `soil_moisture_percentage{plant="Money Tree"}`).
+> continuous and there are no duplicate series. If you want a friendly plant name in
+> Grafana, add a dashboard variable/template that maps the `job` (hostname) to its
+> plant name.
 
 ## Files
 
