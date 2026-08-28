@@ -5,48 +5,99 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plant Monitor Admin</title>
 <style>
-  :root { --bg:#0f1220; --card:#1a1f35; --txt:#e6e8f0; --muted:#9aa0b5; --green:#51cf66; --yellow:#ffd43b; --red:#fa5252; --accent:#667eea; }
+  :root {
+    --bg:#0f1220; --card:#1a1f35; --txt:#e6e8f0; --muted:#9aa0b5;
+    --green:#51cf66; --yellow:#ffd43b; --red:#fa5252; --blue:#4dabf7; --accent:#667eea;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); padding:20px; }
-  h1 { font-size:20px; }
-  .toolbar { display:flex; gap:12px; align-items:center; margin-bottom:16px; color:var(--muted); }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:16px; }
-  .card { background:var(--card); border-radius:14px; padding:16px; box-shadow:0 4px 20px rgba(0,0,0,.3); }
-  .card h2 { margin:0 0 4px; font-size:16px; }
-  .sub { color:var(--muted); font-size:12px; margin-bottom:10px; word-break:break-all; }
-  .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #ffffff10; font-size:13px; }
-  .dot { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:8px; vertical-align:middle; }
-  .dot.off{background:#555} .dot.green{background:var(--green);box-shadow:0 0 8px var(--green)} .dot.yellow{background:var(--yellow);box-shadow:0 0 8px var(--yellow)} .dot.red{background:var(--red);box-shadow:0 0 8px var(--red)}
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--txt); padding:20px; }
+  h1 { font-size:20px; margin:0; }
+  .topbar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:14px 0 18px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { font-size:12px; padding:4px 10px; border-radius:12px; background:#ffffff10; color:var(--muted); }
+  .chip b { color:var(--txt); }
+  .chip.bad b { color:var(--red); } .chip.warn b { color:var(--yellow); }
+  .spacer { flex:1; }
+  .add { display:flex; gap:8px; align-items:center; }
+  .add input { padding:8px 10px; border-radius:8px; border:1px solid #ffffff20; background:#0f1220; color:var(--txt); }
+  button { border:none; border-radius:8px; padding:8px 12px; font-size:12px; font-weight:600;
+           cursor:pointer; color:#fff; background:var(--accent); }
+  button.warn{background:#ff922b} button.danger{background:#fa5252} button.info{background:#4dabf7} button.ghost{background:#ffffff14}
+  button:disabled{opacity:.55;cursor:default}
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; }
+  .card { background:var(--card); border-radius:14px; padding:16px; box-shadow:0 4px 20px rgba(0,0,0,.3);
+          border:1px solid transparent; }
+  .card.offline { opacity:.55; }
+  .card.alert { border-color:var(--red); }
+  .card h2 { margin:0; font-size:16px; }
+  .host { color:var(--muted); font-size:12px; word-break:break-all; }
+  .pill { float:right; font-size:11px; font-weight:700; padding:3px 10px; border-radius:12px; }
+  .pill.green{background:#134e2a;color:#7bffb0} .pill.yellow{background:#5a3d00;color:#ffd98a}
+  .pill.red{background:#5a1313;color:#ff9b9b} .pill.blue{background:#0b3a5a;color:#9bd2ff} .pill.off{background:#2a2d3a;color:#aeb2c2}
+  .moist { font-size:34px; font-weight:700; margin:8px 0 2px; }
+  .moist small { font-size:13px; color:var(--muted); font-weight:400; }
   .badge { padding:2px 8px; border-radius:10px; font-size:12px; }
   .ok{background:#134e2a;color:#7bffb0} .warn{background:#5a3d00;color:#ffd98a} .err{background:#5a1313;color:#ff9b9b}
+  .row { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #ffffff10; font-size:13px; }
+  .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:7px; vertical-align:middle; }
+  .dot.off{background:#555} .dot.green{background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.yellow{background:var(--yellow);box-shadow:0 0 8px var(--yellow)} .dot.red{background:var(--red);box-shadow:0 0 8px var(--red)}
+  .dot.blue{background:var(--blue);box-shadow:0 0 8px var(--blue)}
   .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-  button { border:none; border-radius:8px; padding:8px 10px; font-size:12px; font-weight:600; cursor:pointer; color:#fff; background:var(--accent); }
-  button.warn{background:#ff922b} button.danger{background:#fa5252} button.info{background:#4dabf7}
-  button:disabled{opacity:.5;cursor:default}
-  .cfg { margin-top:12px; display:grid; gap:8px; }
-  .cfg label{font-size:12px;color:var(--muted)} .cfg input{width:100%;padding:8px;border-radius:8px;border:1px solid #ffffff20;background:#0f1220;color:var(--txt)}
-  .status-line{font-size:12px;color:var(--muted)}
-  .err-card{opacity:.6}
+  details { margin-top:12px; }
+  summary { cursor:pointer; font-size:13px; color:var(--muted); }
+  .cfg { display:grid; gap:8px; margin-top:10px; }
+  .cfg label{font-size:12px;color:var(--muted)}
+  .cfg input{width:100%;padding:8px;border-radius:8px;border:1px solid #ffffff20;background:#0f1220;color:var(--txt)}
+  .cfg .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .footer { color:var(--muted); font-size:12px; margin-top:18px; }
+  .toasts { position:fixed; right:16px; bottom:16px; display:flex; flex-direction:column; gap:8px; z-index:10; }
+  .toast { padding:10px 14px; border-radius:10px; font-size:13px; background:#232842; color:var(--txt);
+           box-shadow:0 4px 16px rgba(0,0,0,.4); border-left:4px solid var(--accent); }
+  .toast.err{ border-left-color:var(--red); } .toast.ok{ border-left-color:var(--green); }
 </style>
 </head>
 <body>
 <h1>🌱 Plant Monitor Admin</h1>
-<div class="toolbar">
-  <span id="count">Discovering devices…</span>
-  <span style="flex:1"></span>
-  <input id="manualIp" placeholder="Add device IP (fallback, no mDNS)" style="padding:6px;border-radius:6px;border:1px solid #ffffff20;background:#0f1220;color:var(--txt)">
-  <button onclick="addManual()">Add</button>
+<div class="topbar">
+  <div class="chips" id="summary"></div>
+  <div class="spacer"></div>
+  <div class="add">
+    <input id="manualIp" placeholder="Add controller IP (no mDNS)" size="22">
+    <button class="ghost" onclick="addManual()">Add</button>
+    <button class="ghost" onclick="discover()">↻ Refresh</button>
+  </div>
 </div>
 <div class="grid" id="grid"></div>
+<div class="footer">Auto-discovers controllers via mDNS (_plantmon._tcp). Auto-refresh every 5s. If discovery can't reach a device, add it by IP above — the browser talks to it directly.</div>
+<div class="toasts" id="toasts"></div>
+
 <script>
-const STATE = {
-  0:{t:"Off",c:"off"}, 1:{t:"Good (green solid)",c:"green"},
-  2:{t:"Mildly over (yellow solid)",c:"yellow"}, 3:{t:"Severely over (red solid)",c:"red"},
-  4:{t:"Mildly under (yellow blink)",c:"yellow"}, 5:{t:"Severely under (red blink)",c:"red"},
+const LED_LABEL = {
+  0:{t:"LED off",c:"off"}, 1:{t:"Good (green)",c:"green"},
+  2:{t:"Slightly over (yellow)",c:"yellow"}, 3:{t:"Over-watered (red)",c:"red"},
+  4:{t:"A bit dry (yellow)",c:"yellow"}, 5:{t:"Needs water (red)",c:"red"},
   6:{t:"Fault",c:"red"}
 };
 const DISCOVER_MS = 5000, STATUS_MS = 5000;
 const devices = {}; // name -> {meta, data, error}
+
+function health(d){
+  if(d.error) return {t:"Offline", c:"off"};
+  const s = d.data;
+  if(!s || s.moisture===undefined) return {t:"Loading…", c:"off"};
+  if(s.sensorFault) return {t:"Sensor fault", c:"red"};
+  switch(s.ledState){
+    case 6: return {t:"Fault", c:"red"};
+    case 5: return {t:"Needs water", c:"red"};
+    case 4: return {t:"A bit dry", c:"yellow"};
+    case 3: return {t:"Over-watered", c:"red"};
+    case 2: return {t:"Slightly over", c:"yellow"};
+    case 1: return {t:"OK", c:"green"};
+    default: return {t:"LED off", c:"off"};
+  }
+}
 
 async function discover(){
   try{
@@ -55,14 +106,12 @@ async function discover(){
       if(!devices[d.name]) devices[d.name] = {meta:d, data:null, error:null};
       else devices[d.name].meta = d;
     });
-    document.getElementById('count').textContent = Object.keys(devices).length + ' device(s) tracked';
-    render(); pollStatus();
-  }catch(e){ document.getElementById('count').textContent = 'Discovery error: '+e; }
+    pollStatus();
+  }catch(e){ toast('Discovery error: '+e, 'err'); }
 }
 async function pollStatus(){
   for(const name in devices){
-    const d = devices[name];
-    if(!d.meta.host) continue;
+    const d = devices[name]; if(!d.meta.host) continue;
     try{
       d.data = await (await fetch(d.meta.host + '/api/status', {headers:{'Accept':'application/json'}})).json();
       d.error = null;
@@ -70,60 +119,97 @@ async function pollStatus(){
   }
   render();
 }
+
 function render(){
+  const names = Object.keys(devices);
+  updateSummary(names);
   const grid = document.getElementById('grid');
   grid.innerHTML = '';
-  const names = Object.keys(devices);
   if(names.length === 0){
-    grid.innerHTML = '<div class="status-line">No controllers discovered yet. They advertise via mDNS (_plantmon._tcp). Ensure this host is on the same LAN and the container uses host networking.</div>';
+    grid.innerHTML = '<div class="footer">No controllers yet. They advertise via mDNS on the LAN, or add one by IP above.</div>';
     return;
   }
-  names.forEach(n => grid.appendChild(card(devices[n])));
+  names.sort().forEach(n => grid.appendChild(card(devices[n])));
 }
+
+function updateSummary(names){
+  let need=0, fault=0, off=0;
+  names.forEach(n => {
+    const d = devices[n];
+    if(d.error) { off++; return; }
+    const h = health(d).t;
+    if(h === 'Needs water' || h === 'A bit dry' || h === 'Over-watered') need++;
+    if(h === 'Fault' || h === 'Sensor fault') fault++;
+  });
+  const el = document.getElementById('summary');
+  el.innerHTML =
+    `<span class="chip">Devices <b>${names.length}</b></span>` +
+    `<span class="chip warn">Need attention <b>${need}</b></span>` +
+    `<span class="chip bad">Faults <b>${fault}</b></span>` +
+    `<span class="chip">Offline <b>${off}</b></span>`;
+}
+
 function card(d){
   const el = document.createElement('div');
   const m = d.meta||{}, data = d.data||{};
-  const st = STATE[data.ledState] || {t:'?',c:'off'};
-  el.className = 'card' + (d.error ? ' err-card' : '');
+  const h = health(d);
+  el.className = 'card' + (d.error ? ' offline' : '') + (h.c==='red' && !d.error ? ' alert' : '');
   const name = (m.txt && m.txt.name) ? m.txt.name : (m.name||'?');
-  const mac = (m.txt && m.txt.mac) ? m.txt.mac : '?';
-  let h = `<h2>${esc(name)}</h2>`;
-  h += `<div class="sub">${m.ip||'?'} · MAC ${mac} · ${m.host||'unreachable'}</div>`;
-  if(d.error){ h += `<div class="status-line" style="color:#ff9b9b">Status error: ${esc(d.error)}</div>`; }
-  else if(data.moisture!==undefined){
-    h += `<div class="row"><span>Moisture</span><span>${data.moisture}% <span class="status-line">(raw ${data.raw})</span>${data.sensorFault?' <span class="badge err">SENSOR FAULT</span>':''}</span></div>`;
-    h += `<div class="row"><span>Status LED</span><span><span class="dot ${st.c}"></span>${st.t}</span></div>`;
-    h += `<div class="row"><span>Pump</span><span>${data.pumpState?'<span class="badge warn">Active</span>':'<span class="badge ok">Off</span>'} ${data.pumpEnabled?'':'<span class="badge err">Disabled</span>'}</span></div>`;
-    h += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
-    h += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
-  } else { h += `<div class="status-line">Loading status…</div>`; }
-  h += `<div class="btns">
+  const mac  = (m.txt && m.txt.mac) ? m.txt.mac : '?';
+
+  let html = `<span class="pill ${h.c}">${h.t}</span><h2>${esc(name)}</h2>`;
+  html += `<div class="host">${m.ip||'?'} · MAC ${mac}</div>`;
+
+  if(d.error){
+    html += `<div class="row"><span>Status</span><span class="badge err">Unreachable</span></div>`;
+  } else if(data.moisture!==undefined){
+    const fault = data.sensorFault
+      ? `<span class="badge err">SENSOR FAULT</span>` : '';
+    html += `<div class="moist">${data.moisture}% <small>(raw ${data.raw}) ${fault}</small></div>`;
+    const st = LED_LABEL[data.ledState] || {t:'?',c:'off'};
+    html += `<div class="row"><span>Status LED</span><span><span class="dot ${st.c}"></span>${st.t}</span></div>`;
+    html += `<div class="row"><span>Pump</span><span>${data.pumpState?'<span class="badge warn">Active</span>':'<span class="badge ok">Off</span>'} ${data.pumpEnabled?'':'<span class="badge err">Disabled</span>'}</span></div>`;
+    html += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
+    html += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
+  } else {
+    html += `<div class="row"><span>Status</span><span class="badge warn">Loading…</span></div>`;
+  }
+
+  html += `<div class="btns">
     <button class="info" onclick="act('${esc(m.name)}','triggerPump',this)">Trigger Pump</button>
     <button class="warn" onclick="act('${esc(m.name)}','togglePumpEnable',this)">Toggle Pump</button>
     <button class="warn" onclick="act('${esc(m.name)}','toggleLedEnable',this)">Toggle LED</button>
     <button class="info" onclick="act('${esc(m.name)}','testLeds',this)">Test LEDs</button>
     <button class="danger" onclick="act('${esc(m.name)}','resetCounter',this)">Reset Counters</button>
   </div>`;
-  h += `<div class="cfg">
+
+  html += `<details><summary>Settings</summary><div class="cfg">
     <label>Plant Name</label><input id="${m.name}-plantName" value="${attr(data.plantName||name)}">
-    <label>Hostname (optional)</label><input id="${m.name}-hostname" value="${attr(data.hostname||'')}" placeholder="blank = plant name">
-    <label>Moisture Threshold (%)</label><input id="${m.name}-moistureThreshold" type="number" value="${data.threshold!==undefined?data.threshold:''}">
-    <label>Watering Duration (ms)</label><input id="${m.name}-wateringDuration" type="number" value="${data.wateringDuration!==undefined?data.wateringDuration:''}">
-    <label>Dry (air) ADC</label><input id="${m.name}-dryValue" type="number" value="${data.dryValue!==undefined?data.dryValue:''}">
-    <label>Wet (water) ADC</label><input id="${m.name}-wetValue" type="number" value="${data.wetValue!==undefined?data.wetValue:''}">
+    <label>Hostname (optional, blank = plant name)</label><input id="${m.name}-hostname" value="${attr(data.hostname||'')}">
+    <div class="grid2">
+      <div><label>Threshold (%)</label><input id="${m.name}-moistureThreshold" type="number" value="${data.threshold!==undefined?data.threshold:''}"></div>
+      <div><label>Duration (ms)</label><input id="${m.name}-wateringDuration" type="number" value="${data.wateringDuration!==undefined?data.wateringDuration:''}"></div>
+      <div><label>Dry (air) ADC</label><input id="${m.name}-dryValue" type="number" value="${data.dryValue!==undefined?data.dryValue:''}"></div>
+      <div><label>Wet (water) ADC</label><input id="${m.name}-wetValue" type="number" value="${data.wetValue!==undefined?data.wetValue:''}"></div>
+    </div>
     <button onclick="saveCfg('${esc(m.name)}')">Save Settings</button>
-  </div>`;
-  el.innerHTML = h;
+  </div></details>`;
+
+  el.innerHTML = html;
   return el;
 }
+
 async function act(name, action, btn){
   const d = devices[name]; if(!d || !d.meta.host) return;
-  btn.disabled = true;
+  const orig = btn.textContent; btn.disabled = true; btn.textContent = '…';
   try{
-    await fetch(d.meta.host + '/api/action', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action})});
+    const r = await fetch(d.meta.host + '/api/action', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({action})});
+    const j = await r.json().catch(()=>({}));
+    toast(j.message || (action+' ok'), r.ok ? 'ok' : 'err');
     setTimeout(pollStatus, 800);
-  }catch(e){ alert('Action failed: '+e); }
-  btn.disabled = false;
+  }catch(e){ toast('Action failed: '+e, 'err'); }
+  btn.disabled = false; btn.textContent = orig;
 }
 async function saveCfg(name){
   const d = devices[name]; if(!d || !d.meta.host) return;
@@ -135,21 +221,30 @@ async function saveCfg(name){
     dryValue:Number(v('dryValue')), wetValue:Number(v('wetValue'))
   };
   try{
-    const r = await fetch(d.meta.host + '/api/config', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    const r = await fetch(d.meta.host + '/api/config', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
     const j = await r.json();
-    if(!j.updated) alert('Config rejected: '+j.message);
+    toast(j.updated ? 'Saved' : ('Rejected: '+j.message), j.updated ? 'ok' : 'err');
     setTimeout(pollStatus, 800);
-  }catch(e){ alert('Save failed: '+e); }
+  }catch(e){ toast('Save failed: '+e, 'err'); }
 }
-function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function attr(s){ return esc(s); }
 function addManual(){
   const ip = document.getElementById('manualIp').value.trim();
   if(!ip) return;
   devices[ip] = {meta:{name:ip, ip:ip, host:'http://'+ip, txt:{name:ip}}, data:null, error:null};
   document.getElementById('manualIp').value='';
-  pollStatus(); render();
+  pollStatus();
 }
+function toast(msg, kind){
+  const t = document.createElement('div');
+  t.className = 'toast ' + (kind||'');
+  t.textContent = msg;
+  document.getElementById('toasts').appendChild(t);
+  setTimeout(()=>t.remove(), 4000);
+}
+function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function attr(s){ return esc(s); }
+
 discover();
 setInterval(discover, DISCOVER_MS);
 setInterval(pollStatus, STATUS_MS);
