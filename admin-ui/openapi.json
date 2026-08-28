@@ -3,122 +3,454 @@
   "info": {
     "title": "Plant Monitor API",
     "version": "5.0",
-    "description": "APIs for the ESP8266 plant monitors and the discovery/admin proxy.\n\n- **Controller endpoints** are served by each ESP8266 (default port 80). Point the server URL at a controller's IP.\n- **Admin endpoints** are served by this Flask discovery app."
+    "description": "APIs for the ESP8266 plant monitors and the discovery/admin proxy.\n\n- **Controller endpoints** are served by each ESP8266 (default port 80). Point the server URL at a controller's IP.\n- **Admin endpoints** (discovery, targets, Swagger) are served by this Flask app.\n- **Proxy endpoints** (`/api/proxy/*`) are same-origin pass-throughs to a controller, so the browser only ever talks to this app \u2014 making the UI safe behind a reverse proxy or for remote access. They take `ip`/`port` query params and reject non-private IPs (SSRF guard)."
   },
   "servers": [
-    { "url": "http://<controller-ip>", "description": "ESP8266 controller (default port 80)" },
-    { "url": "http://localhost:8088", "description": "This admin/discovery app" }
+    {
+      "url": "http://<controller-ip>",
+      "description": "ESP8266 controller (default port 80)"
+    },
+    {
+      "url": "http://localhost:8088",
+      "description": "This admin/discovery app"
+    }
   ],
   "paths": {
     "/": {
       "get": {
-        "tags": ["controller"],
+        "tags": [
+          "controller"
+        ],
         "summary": "Controller info",
         "responses": {
           "200": {
             "description": "Device identification and health",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Info" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            }
           }
         }
       }
     },
     "/metrics": {
       "get": {
-        "tags": ["controller"],
+        "tags": [
+          "controller"
+        ],
         "summary": "Prometheus metrics",
         "responses": {
           "200": {
             "description": "Prometheus text exposition format",
-            "content": { "text/plain": { "schema": { "type": "string" } } }
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/status": {
       "get": {
-        "tags": ["controller"],
+        "tags": [
+          "controller"
+        ],
         "summary": "Current status",
         "responses": {
           "200": {
             "description": "Live sensor/state status",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
           }
         }
       },
       "post": {
-        "tags": ["controller"],
+        "tags": [
+          "controller"
+        ],
         "summary": "Return current status (alias of GET)",
         "responses": {
           "200": {
             "description": "Live status",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Status" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/config": {
       "get": {
-        "tags": ["controller"],
+        "tags": [
+          "controller"
+        ],
         "summary": "Current configuration",
         "responses": {
           "200": {
             "description": "Stored configuration",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Config" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Config"
+                }
+              }
+            }
           }
         }
       },
       "post": {
-        "tags": ["controller"],
+        "tags": [
+          "controller"
+        ],
         "summary": "Update configuration",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigInput" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigInput"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "Update result",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigResult" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigResult"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/action": {
       "post": {
-        "tags": ["controller"],
+        "tags": [
+          "controller"
+        ],
         "summary": "Trigger a device action",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActionInput" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionInput"
+              }
+            }
+          }
         },
         "responses": {
           "200": {
             "description": "Action result",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActionResult" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/discover": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "List controllers discovered via mDNS",
         "responses": {
           "200": {
             "description": "Discovered devices",
-            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Device" } } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Device"
+                  }
+                }
+              }
+            }
           }
         }
       }
     },
     "/api/targets": {
       "get": {
-        "tags": ["admin"],
+        "tags": [
+          "admin"
+        ],
         "summary": "Prometheus file_sd target list",
         "description": "Returns a file_sd-compatible JSON array for the freshly discovered controllers. Each entry carries a `plant` label (mDNS TXT name). Point a Prometheus `file_sd_configs` job at this output (or set TARGETS_FILE so the app writes it to disk).",
         "responses": {
           "200": {
             "description": "file_sd targets",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TargetsFile" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetsFile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proxy/status": {
+      "get": {
+        "tags": [
+          "admin",
+          "proxy"
+        ],
+        "summary": "Proxy controller status",
+        "description": "Forwards to a controller's GET /api/status. All controller traffic stays on the admin app's origin, so the UI works behind a reverse proxy or when accessed remotely. Only private/loopback/link-local IPs are allowed (SSRF guard).",
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Controller IPv4, e.g. 192.168.1.248"
+          },
+          {
+            "name": "port",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 80
+            },
+            "description": "Controller port"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Controller status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing/invalid ip or port",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "IP not allowed (SSRF guard)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Controller unreachable or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proxy/action": {
+      "post": {
+        "tags": [
+          "admin",
+          "proxy"
+        ],
+        "summary": "Proxy a controller action",
+        "description": "Forwards a POST /api/action to the controller. Same-origin + SSRF-guarded like the status proxy.",
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Controller IPv4"
+          },
+          {
+            "name": "port",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 80
+            },
+            "description": "Controller port"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Action result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing/invalid ip or port",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "IP not allowed (SSRF guard)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Controller unreachable or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/proxy/config": {
+      "post": {
+        "tags": [
+          "admin",
+          "proxy"
+        ],
+        "summary": "Proxy controller config update",
+        "description": "Forwards a POST /api/config to the controller. Same-origin + SSRF-guarded like the status proxy.",
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Controller IPv4"
+          },
+          {
+            "name": "port",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 80
+            },
+            "description": "Controller port"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Config update result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing/invalid ip or port",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "IP not allowed (SSRF guard)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Controller unreachable or timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyError"
+                }
+              }
+            }
           }
         }
       }
@@ -129,97 +461,218 @@
       "Info": {
         "type": "object",
         "properties": {
-          "name": { "type": "string" },
-          "mac": { "type": "string" },
-          "version": { "type": "string" },
-          "ip": { "type": "string" },
-          "uptime": { "type": "integer", "description": "Milliseconds since boot" },
-          "freeHeap": { "type": "integer", "description": "Free heap in bytes" }
+          "name": {
+            "type": "string"
+          },
+          "mac": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "uptime": {
+            "type": "integer",
+            "description": "Milliseconds since boot"
+          },
+          "freeHeap": {
+            "type": "integer",
+            "description": "Free heap in bytes"
+          }
         }
       },
       "Status": {
         "type": "object",
         "properties": {
-          "mac": { "type": "string" },
-          "plantName": { "type": "string" },
-          "hostname": { "type": "string", "nullable": true },
-          "ip": { "type": "string" },
-          "moisture": { "type": "number", "description": "Soil moisture %" },
-          "raw": { "type": "integer", "description": "Raw ADC reading" },
-          "threshold": { "type": "number", "description": "Moisture threshold %" },
-          "pumpState": { "type": "integer", "description": "1 = pump active, 0 = off" },
-          "pumpEnabled": { "type": "boolean" },
-          "pumpSafetyError": { "type": "boolean", "description": "Pump stuck-on safety trip" },
-          "ledEnabled": { "type": "boolean" },
+          "mac": {
+            "type": "string"
+          },
+          "plantName": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string",
+            "nullable": true
+          },
+          "ip": {
+            "type": "string"
+          },
+          "moisture": {
+            "type": "number",
+            "description": "Soil moisture %"
+          },
+          "raw": {
+            "type": "integer",
+            "description": "Raw ADC reading"
+          },
+          "threshold": {
+            "type": "number",
+            "description": "Moisture threshold %"
+          },
+          "pumpState": {
+            "type": "integer",
+            "description": "1 = pump active, 0 = off"
+          },
+          "pumpEnabled": {
+            "type": "boolean"
+          },
+          "pumpSafetyError": {
+            "type": "boolean",
+            "description": "Pump stuck-on safety trip"
+          },
+          "ledEnabled": {
+            "type": "boolean"
+          },
           "ledState": {
             "type": "integer",
             "description": "0=off, 1=green(good), 2=yellow(mild over), 3=red(severe over), 4=yellow blink(mild under), 5=red blink(severe under), 6=fault"
           },
-          "sensorFault": { "type": "boolean", "description": "Wiring self-test failed (open/short)" },
-          "wifiConnected": { "type": "boolean" },
-          "wifiRssi": { "type": "integer", "description": "dBm" },
-          "dryValue": { "type": "integer", "description": "ADC value in air (calibration)" },
-          "wetValue": { "type": "integer", "description": "ADC value in water (calibration)" },
-          "wateringDuration": { "type": "integer", "description": "Pump run time, ms" },
-          "activationCount": { "type": "integer" },
-          "activeMsTotal": { "type": "integer", "description": "Cumulative pump run time, ms" }
+          "sensorFault": {
+            "type": "boolean",
+            "description": "Wiring self-test failed (open/short)"
+          },
+          "wifiConnected": {
+            "type": "boolean"
+          },
+          "wifiRssi": {
+            "type": "integer",
+            "description": "dBm"
+          },
+          "dryValue": {
+            "type": "integer",
+            "description": "ADC value in air (calibration)"
+          },
+          "wetValue": {
+            "type": "integer",
+            "description": "ADC value in water (calibration)"
+          },
+          "wateringDuration": {
+            "type": "integer",
+            "description": "Pump run time, ms"
+          },
+          "activationCount": {
+            "type": "integer"
+          },
+          "activeMsTotal": {
+            "type": "integer",
+            "description": "Cumulative pump run time, ms"
+          }
         }
       },
       "Config": {
         "type": "object",
         "properties": {
-          "plantName": { "type": "string" },
-          "hostname": { "type": "string", "nullable": true },
-          "moistureThreshold": { "type": "number" },
-          "wateringDuration": { "type": "integer" },
-          "pumpEnabled": { "type": "boolean" },
-          "ledEnabled": { "type": "boolean" },
-          "dryValue": { "type": "integer" },
-          "wetValue": { "type": "integer" }
+          "plantName": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string",
+            "nullable": true
+          },
+          "moistureThreshold": {
+            "type": "number"
+          },
+          "wateringDuration": {
+            "type": "integer"
+          },
+          "pumpEnabled": {
+            "type": "boolean"
+          },
+          "ledEnabled": {
+            "type": "boolean"
+          },
+          "dryValue": {
+            "type": "integer"
+          },
+          "wetValue": {
+            "type": "integer"
+          }
         }
       },
       "ConfigInput": {
         "type": "object",
         "properties": {
-          "plantName": { "type": "string" },
-          "hostname": { "type": "string", "nullable": true },
-          "moistureThreshold": { "type": "number" },
-          "wateringDuration": { "type": "integer" },
-          "dryValue": { "type": "integer" },
-          "wetValue": { "type": "integer" }
+          "plantName": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string",
+            "nullable": true
+          },
+          "moistureThreshold": {
+            "type": "number"
+          },
+          "wateringDuration": {
+            "type": "integer"
+          },
+          "dryValue": {
+            "type": "integer"
+          },
+          "wetValue": {
+            "type": "integer"
+          }
         }
       },
       "ConfigResult": {
         "type": "object",
         "properties": {
-          "updated": { "type": "boolean" },
-          "message": { "type": "string", "nullable": true }
+          "updated": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          }
         }
       },
       "ActionInput": {
         "type": "object",
-        "required": ["action"],
+        "required": [
+          "action"
+        ],
         "properties": {
           "action": {
             "type": "string",
-            "enum": ["triggerPump", "togglePumpEnable", "toggleLedEnable", "resetCounter", "testLeds"]
+            "enum": [
+              "triggerPump",
+              "togglePumpEnable",
+              "toggleLedEnable",
+              "resetCounter",
+              "testLeds"
+            ]
           }
         }
       },
       "ActionResult": {
         "type": "object",
         "properties": {
-          "action": { "type": "string" },
-          "message": { "type": "string", "nullable": true }
+          "action": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          }
         }
       },
       "Device": {
         "type": "object",
         "properties": {
-          "name": { "type": "string" },
-          "ip": { "type": "string" },
-          "port": { "type": "integer" },
-          "host": { "type": "string", "description": "Base URL, e.g. http://10.0.0.5:80" },
+          "name": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "host": {
+            "type": "string",
+            "description": "Base URL, e.g. http://10.0.0.5:80"
+          },
           "txt": {
             "type": "object",
             "description": "mDNS TXT records (name, mac, version)"
@@ -231,11 +684,26 @@
         "items": {
           "type": "object",
           "properties": {
-            "targets": { "type": "array", "items": { "type": "string" }, "description": "e.g. [\"192.168.1.217:80\"]" },
+            "targets": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "e.g. [\"192.168.1.217:80\"]"
+            },
             "labels": {
               "type": "object",
               "description": "Extra labels applied to all series from this target (e.g. plant, mac)"
             }
+          }
+        }
+      },
+      "ProxyError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Human-readable error: invalid ip / ip not allowed / controller unreachable or timed out"
           }
         }
       }
