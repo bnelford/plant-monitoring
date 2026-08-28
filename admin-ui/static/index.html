@@ -31,7 +31,12 @@
 </head>
 <body>
 <h1>🌱 Plant Monitor Admin</h1>
-<div class="toolbar"><span id="count">Discovering devices…</span></div>
+<div class="toolbar">
+  <span id="count">Discovering devices…</span>
+  <span style="flex:1"></span>
+  <input id="manualIp" placeholder="Add device IP (fallback, no mDNS)" style="padding:6px;border-radius:6px;border:1px solid #ffffff20;background:#0f1220;color:var(--txt)">
+  <button onclick="addManual()">Add</button>
+</div>
 <div class="grid" id="grid"></div>
 <script>
 const STATE = {
@@ -138,6 +143,13 @@ async function saveCfg(name){
 }
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function attr(s){ return esc(s); }
+function addManual(){
+  const ip = document.getElementById('manualIp').value.trim();
+  if(!ip) return;
+  devices[ip] = {meta:{name:ip, ip:ip, host:'http://'+ip, txt:{name:ip}}, data:null, error:null};
+  document.getElementById('manualIp').value='';
+  pollStatus(); render();
+}
 discover();
 setInterval(discover, DISCOVER_MS);
 setInterval(pollStatus, STATUS_MS);

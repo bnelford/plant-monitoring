@@ -14,6 +14,8 @@ no traffic is proxied.
 
 ## Run it
 
+### Linux (recommended — full mDNS discovery)
+
 ```bash
 cd admin-ui
 docker compose up -d --build
@@ -21,9 +23,7 @@ docker compose up -d --build
 
 Then open **http://&lt;this-host&gt;:8088** (the container listens on `PORT`, default 8080;
 the compose file overrides it to `8088` since `network_mode: host` binds the port
-directly on the host).
-
-To use a different port, set it in `docker-compose.yml`:
+directly on the host). To change it:
 
 ```yaml
 environment:
@@ -32,8 +32,44 @@ environment:
 
 > **Networking note:** mDNS uses multicast, which does not cross Docker's default bridge
 > network. The compose file uses `network_mode: host` so the container shares the host's
-> network and can see LAN mDNS announcements. Run the container on a **Linux host** (or
-> use `macvlan`) — Docker Desktop on macOS/Windows has limited host networking.
+> network and can see LAN mDNS announcements. This works on **Linux**. Docker Desktop on
+> macOS/Windows ignores `network_mode: host`, so the container is not attached to your
+> host network and won't be reachable or see mDNS — see below.
+
+### macOS / Windows (Docker Desktop) — run natively instead
+
+On Docker Desktop, `network_mode: host` is silently ignored, so the container is isolated
+on the bridge network and the UI is unreachable (`connection refused`/`timed out`). The
+app is just Python, so run it directly on the host where mDNS works:
+
+```bash
+cd admin-ui
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+PORT=8088 python3 app.py
+```
+
+Open **http://127.0.0.1:8088**. Discovery works because it's on your machine's network.
+
+If you still want Docker on macOS, you can switch to bridge networking and **publish** the
+port so the UI at least loads — but the container then can't see LAN mDNS, so use the
+UI's **"Add device IP"** box to register each controller manually:
+
+```yaml
+# docker-compose.yml (macOS bridge fallback — no host networking)
+services:
+  plant-admin:
+    build: .
+    ports:
+      - "8088:8088"
+    environment:
+      - PORT=8088
+    restart: unless-stopped
+```
+
+With this fallback, type a controller's IP in the **Add device IP** field; the browser
+talks to that controller directly (the firmware sends CORS headers), so it works without
+container-side mDNS.
 
 ## API reference (controller side)
 
