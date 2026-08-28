@@ -100,9 +100,14 @@ server dropdown to a controller's IP (default port 80) to try the controller cal
 
 Instead of maintaining a static list of controller IPs in Prometheus, the app can
 act as a target generator. Set `TARGETS_FILE` to a path and it writes a
-`file_sd`-compatible JSON list of every freshly discovered controller, tagging each
-with a `plant` label (from the mDNS TXT `name`) so Grafana can filter by plant name
-rather than IP/host.
+`file_sd`-compatible JSON list of every freshly discovered controller. Each target is
+labeled with `controller` (the device hostname, e.g. `eva`, `wall-e`) which Prometheus
+relabels to the `job` label, plus a friendly `plant` label (from the mDNS TXT `name`)
+so Grafana can filter by plant name instead of IP.
+
+Because each controller keeps its own `job` (`eva`, `wall-e`, `moe`, …), the time
+series **continue the historical per-device series** — no data is lost when you switch
+from static per-plant jobs to this dynamic setup.
 
 `prometheus.yml`:
 
@@ -113,6 +118,13 @@ scrape_configs:
     file_sd_configs:
       - files: ['/etc/prometheus/plant-targets.json']
         refresh_interval: 30s
+    # Re-label each target so its "job" is the controller hostname, matching the
+    # historical per-device series so old data keeps flowing.
+    relabel_configs:
+      - source_labels: [controller]
+        target_label: job
+      - regex: controller
+        action: labeldrop
 ```
 
 Run with:
@@ -134,12 +146,13 @@ The file updates within ~30s as controllers join/leave — no Prometheus reload 
 A generated entry looks like:
 
 ```json
-[{"targets":["192.168.1.248:80"],"labels":{"plant":"Money Tree","mac":"2C:F4:32:79:F2:5C"}}]
+[{"targets":["192.168.1.248:80"],"labels":{"controller":"eva","plant":"Money Tree","mac":"2C:F4:32:79:F2:5C"}}]
 ```
 
-> **Grafana note:** if you previously scraped each plant with its own `job_name`
-> (`job="eva"`, `job="wall-e"`, …), switch panels to `job="plant-monitors"` and filter
-> by the `plant` label (e.g. `soil_moisture_percentage{plant="Money Tree"}`).
+> **Grafana note:** your existing dashboards that query by `job="eva"` (etc.) keep
+> working — the new data is written under the same `job` label, so history is
+> continuous. You can additionally filter by the `plant` label
+> (e.g. `soil_moisture_percentage{plant="Money Tree"}`).
 
 ## Files
 

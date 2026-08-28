@@ -94,6 +94,9 @@ TARGETS_WRITE_INTERVAL = int(os.environ.get("TARGETS_WRITE_INTERVAL", "30"))
 
 
 def build_targets():
+    # Each controller becomes its own "job" (its mDNS/hostname), exactly like the
+    # old static per-device jobs, so Prometheus continues the historical series
+    # instead of starting a new one. A friendly `plant` label is added on top.
     out = []
     with registry_lock:
         now = time.time()
@@ -104,7 +107,11 @@ def build_targets():
             if not ip or not port:
                 continue
             txt = d.get("txt") or {}
+            svc = d.get("name", "")
+            job = svc.split("._plantmon")[0].replace("_", "-") if "._plantmon" in svc else svc
             labels = {}
+            if job:
+                labels["controller"] = job
             if txt.get("name"):
                 labels["plant"] = txt["name"]
             if txt.get("mac"):
