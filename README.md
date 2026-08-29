@@ -35,6 +35,12 @@ green) so you can check a plant at a glance without opening Grafana.
   API (`/api/status`, `/api/config`, `/api/action`); they advertise via mDNS
   (`_plantmon._tcp.local`). A separate Docker admin UI discovers and manages all
   controllers on the LAN (multi-arch x86/ARM).
+- **Native iOS app (v6.0)** — `mobile/` is a SwiftUI app that discovers controllers on
+  the LAN via Bonjour (`_plantmon._tcp`) and talks to their JSON API directly for live
+  status, configuration, and pump/LED actions.
+- **Native iOS app (v6.0)** — `mobile/` is a SwiftUI app that discovers controllers on
+  the LAN via Bonjour (`_plantmon._tcp`) and talks to their JSON API directly for live
+  status, configuration, and pump/LED actions.
 
 ## Versions
 
@@ -197,6 +203,23 @@ from the admin UI.
 
 A standalone admin UI (`admin-ui/`) discovers all controllers via mDNS and provides
 the multi-device dashboard: live status, configuration forms, and action buttons.
+
+### Mobile app (iOS, v6.0)
+
+`mobile/` is a native **SwiftUI** app for iPhone/iPad. It discovers plant monitors on
+the LAN via Bonjour (`_plantmon._tcp`) using `NetServiceBrowser`, resolves each
+service to its IPv4 address + TXT record (plant name), and talks to the controllers'
+JSON API directly over HTTP:
+
+- **`DiscoveryService`** — Bonjour/`NetService` browser that resolves controllers and
+  publishes them as a `@Published` list for SwiftUI.
+- **`APIClient`** — thin REST client hitting each controller's `/api/status`,
+  `/api/config`, and `/api/action` (lenient JSON decoding for firmware quirks).
+- **`ContentView` / `ControllerDetailView` / `Models`** — list of discovered
+  controllers, per-controller status/config, and pump/LED action buttons.
+
+Open `mobile/PlantMonitor.xcodeproj` in Xcode and run on a simulator or device. Like
+the admin UI, it needs no pre-configured IPs — discovery is zero-config over mDNS.
 
 ## Screenshots
 

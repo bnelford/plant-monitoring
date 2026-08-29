@@ -97,9 +97,11 @@ TARGETS_WRITE_INTERVAL = int(os.environ.get("TARGETS_WRITE_INTERVAL", "30"))
 
 def build_targets():
     # Each controller is labeled with `controller` (= its mDNS/hostname, e.g. "eva"),
-    # which Prometheus relabels to `job`. No other labels are added, so the new
-    # series have the exact same label set as the historical per-device series
-    # (job + instance) — Prometheus merges them into one continuous series.
+    # which Prometheus relabels to `job`, and `plant_name` (the human-readable name
+    # from the mDNS TXT `name` field) so Grafana can show plant names instead of
+    # hostnames. Both labels survive relabeling (only `controller` is dropped), so
+    # the new series keep the same `job`+`instance` identity as historical data
+    # while gaining `plant_name` for display.
     out = []
     with registry_lock:
         now = time.time()
@@ -111,7 +113,10 @@ def build_targets():
                 continue
             svc = d.get("name", "")
             job = svc.split("._plantmon")[0].replace("_", "-") if "._plantmon" in svc else svc
-            labels = {"controller": job} if job else {}
+            # TXT `name` is the configured plant name; fall back to the hostname if
+            # a controller hasn't been named yet.
+            plant = (d.get("txt") or {}).get("name") or job
+            labels = {"controller": job, "plant_name": plant} if job else {}
             out.append({"targets": [f"{ip}:{port}"], "labels": labels})
     return out
 

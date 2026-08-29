@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generate the Plant Monitors Grafana dashboard JSON.
 
-Metrics are keyed by the `job` label (the controller hostname, e.g. eva),
-since the per-plant series were consolidated onto a single file_sd scrape
-job (`plant-monitors`) and relabelled to `job`.
+Metrics are keyed by `plant_name` (the human-readable plant name from the
+controller's mDNS TXT), which the admin UI adds to each scrape target. The
+underlying `job` label (controller hostname) remains as the stable identity,
+but all display/legends/filters use `plant_name`.
 """
 import json
 import os
@@ -102,7 +103,7 @@ def stat_panel(title, x, y, w, h, expr, unit="short", mappings=None, thresholds=
             "graphMode": "area",
             "justifyMode": "auto",
         },
-        "targets": [target(expr, "A", "{{job}}")],
+        "targets": [target(expr, "A", "{{plant_name}}")],
     }
 
 
@@ -127,7 +128,7 @@ def gauge_panel(title, x, y, w, h, expr, unit="short", thresholds=None):
             "orientation": "auto",
             "showUnfilled": True,
         },
-        "targets": [target(expr, "A", "{{job}}")],
+        "targets": [target(expr, "A", "{{plant_name}}")],
     }
 
 
@@ -150,9 +151,9 @@ def table_panel(title, x, y, w, h, expr, unit="short", thresholds=None, mappings
         "options": {
             "cellDisplayMode": "auto",
             "footer": {"show": False},
-            "sortBy": [{"displayName": "job", "desc": False}],
+            "sortBy": [{"displayName": "plant_name", "desc": False}],
         },
-        "targets": [target(expr, "A", "{{job}}")],
+        "targets": [target(expr, "A", "{{plant_name}}")],
     }
 
 
@@ -179,55 +180,55 @@ def row(title, y):
 
 # ---- Overview ----
 panels.append(row("Fleet overview", 0))
-panels.append(stat_panel("Plants monitored", 0, 1, 4, 4, 'count(soil_moisture_percentage{job=~"$job"})', "short"))
-panels.append(stat_panel("Need water (status 4/5)", 4, 1, 4, 4, 'count(status_led{job=~"$job"} >= 4 < 6)', "short",
+panels.append(stat_panel("Plants monitored", 0, 1, 4, 4, 'count(soil_moisture_percentage{plant_name=~"$plant_name"})', "short"))
+panels.append(stat_panel("Need water (status 4/5)", 4, 1, 4, 4, 'count(status_led{plant_name=~"$plant_name"} >= 4 < 6)', "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "orange", "value": 1}]}))
 panels.append(stat_panel("Faults", 8, 1, 4, 4,
-                         'count(status_led{job=~"$job"} == 6 or sensor_fault{job=~"$job"} == 1 or pumpSafetyError{job=~"$job"} == 1)',
+                         'count(status_led{plant_name=~"$plant_name"} == 6 or sensor_fault{plant_name=~"$plant_name"} == 1 or pumpSafetyError{plant_name=~"$plant_name"} == 1)',
                          "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "red", "value": 1}]}))
 panels.append(stat_panel("Offline (unreachable)", 12, 1, 4, 4, 'count(up{job="plant-monitors"} == 0)', "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "red", "value": 1}]}))
-panels.append(stat_panel("Pumps disabled", 16, 1, 4, 4, 'count(pump_enabled{job=~"$job"} == 0)', "short",
+panels.append(stat_panel("Pumps disabled", 16, 1, 4, 4, 'count(pump_enabled{plant_name=~"$plant_name"} == 0)', "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "orange", "value": 1}]}))
 
 # ---- Soil moisture ----
 panels.append(row("Soil moisture", 5))
 panels.append(ts_panel("Soil moisture (%) with watering threshold", 0, 6, 16, 9,
-                       [target('soil_moisture_percentage{job=~"$job"}', "A", "{{job}} moisture"),
-                        target('current_threshold_percentage{job=~"$job"}', "B", "{{job}} threshold")],
+                       [target('soil_moisture_percentage{plant_name=~"$plant_name"}', "A", "{{plant_name}} moisture"),
+                        target('current_threshold_percentage{plant_name=~"$plant_name"}', "B", "{{plant_name}} threshold")],
                        unit="percent", decimals=1,
                        thresholds={"mode": "absolute", "steps": [{"color": "red", "value": None}, {"color": "yellow", "value": 20}, {"color": "green", "value": 40}]}))
-panels.append(gauge_panel("Average moisture now", 16, 6, 8, 9, 'avg(soil_moisture_percentage{job=~"$job"})', "percent",
+panels.append(gauge_panel("Average moisture now", 16, 6, 8, 9, 'avg(soil_moisture_percentage{plant_name=~"$plant_name"})', "percent",
                           thresholds={"mode": "absolute", "steps": [{"color": "red", "value": None}, {"color": "yellow", "value": 20}, {"color": "green", "value": 40}]}))
-panels.append(table_panel("Per-plant moisture", 0, 15, 24, 8, 'soil_moisture_percentage{job=~"$job"}', "percent",
+panels.append(table_panel("Per-plant moisture", 0, 15, 24, 8, 'soil_moisture_percentage{plant_name=~"$plant_name"}', "percent",
                           thresholds={"mode": "absolute", "steps": [{"color": "red", "value": None}, {"color": "yellow", "value": 20}, {"color": "green", "value": 40}]}))
 
 # ---- Pump & watering ----
 panels.append(row("Pump & watering", 23))
 panels.append(ts_panel("Pump state (0=off, 1=on)", 0, 24, 8, 8,
-                       [target('pump_state{job=~"$job"}', "A", "{{job}}")], unit="short", decimals=0))
+                       [target('pump_state{plant_name=~"$plant_name"}', "A", "{{plant_name}}")], unit="short", decimals=0))
 panels.append(ts_panel("Pump activations / hour", 8, 24, 8, 8,
-                       [target('sum by (job)(increase(pump_activations_total{job=~"$job"}[1h]))', "A", "{{job}}")], unit="short", decimals=1))
+                       [target('sum by (plant_name)(increase(pump_activations_total{plant_name=~"$plant_name"}[1h]))', "A", "{{plant_name}}")], unit="short", decimals=1))
 panels.append(ts_panel("Pump active time (last 1h, sec)", 16, 24, 8, 8,
-                       [target('sum by (job)(increase(pump_active_seconds_total{job=~"$job"}[1h]))', "A", "{{job}}")], unit="s", decimals=1))
+                       [target('sum by (plant_name)(increase(pump_active_seconds_total{plant_name=~"$plant_name"}[1h]))', "A", "{{plant_name}}")], unit="s", decimals=1))
 panels.append(stat_panel("Total pump activations (90d)", 0, 32, 8, 4,
-                         'sum(increase(pump_activations_total{job=~"$job"}[90d]))', "short", decimals=0))
-panels.append(stat_panel("Pumps disabled", 8, 32, 8, 4, 'count(pump_enabled{job=~"$job"} == 0)', "short",
+                         'sum(increase(pump_activations_total{plant_name=~"$plant_name"}[90d]))', "short", decimals=0))
+panels.append(stat_panel("Pumps disabled", 8, 32, 8, 4, 'count(pump_enabled{plant_name=~"$plant_name"} == 0)', "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "orange", "value": 1}]}))
 
 # ---- Water consumption (from moisture drop) ----
 panels.append(row("Water consumption (from moisture drop)", 36))
 panels.append(ts_panel("Water-use rate (%/hour, +drying)", 0, 37, 16, 8,
-                       [target('-deriv(soil_moisture_percentage{job=~"$job"}[1h]) * 3600', "A", "{{job}}")],
+                       [target('-deriv(soil_moisture_percentage{plant_name=~"$plant_name"}[1h]) * 3600', "A", "{{plant_name}}")],
                        unit="short", decimals=2))
 panels.append(ts_panel("Water-use rate (est. ml/hour)", 16, 37, 8, 8,
-                       [target('-deriv(soil_moisture_percentage{job=~"$job"}[1h]) * 3600 * $pot_ml_per_percent', "A", "{{job}}")],
+                       [target('-deriv(soil_moisture_percentage{plant_name=~"$plant_name"}[1h]) * 3600 * $pot_ml_per_percent', "A", "{{plant_name}}")],
                        unit="short", decimals=2))
 panels.append(stat_panel("Avg water-use last 24h (est. ml/hour)", 0, 45, 8, 4,
-                         'avg_over_time((-deriv(soil_moisture_percentage{job=~"$job"}[1h]) * 3600 * $pot_ml_per_percent)[24h:1h])', "short", decimals=2))
+                         'avg_over_time((-deriv(soil_moisture_percentage{plant_name=~"$plant_name"}[1h]) * 3600 * $pot_ml_per_percent)[24h:1h])', "short", decimals=2))
 panels.append(stat_panel("Waterings / day", 8, 45, 8, 4,
-                         'sum by (job)(increase(pump_activations_total{job=~"$job"}[24h]))', "short", decimals=1))
+                         'sum by (plant_name)(increase(pump_activations_total{plant_name=~"$plant_name"}[24h]))', "short", decimals=1))
 panels.append(text_panel("About", 16, 45, 8, 4,
                          "**Derived from the soil-moisture decline** between waterings (the plant's actual water use: uptake + evaporation). "
                          "No pump calibration needed. `pot_ml_per_percent` converts % to ml for your pot size. "
@@ -236,20 +237,20 @@ panels.append(text_panel("About", 16, 45, 8, 4,
 # ---- Health & signal ----
 panels.append(row("Health & signal", 49))
 panels.append(ts_panel("Wi-Fi RSSI (dBm)", 0, 50, 12, 8,
-                       [target('wifiRssi{job=~"$job"}', "A", "{{job}}")], unit="dBm", decimals=0,
+                       [target('wifiRssi{plant_name=~"$plant_name"}', "A", "{{plant_name}}")], unit="dBm", decimals=0,
                        thresholds={"mode": "absolute", "steps": [{"color": "red", "value": None}, {"color": "yellow", "value": -80}, {"color": "green", "value": -67}]}))
 panels.append(ts_panel("Sensor raw ADC vs calibration bounds", 12, 50, 12, 8,
-                       [target('sensor_raw{job=~"$job"}', "A", "{{job}} raw"),
-                        target('dryValue{job=~"$job"}', "B", "{{job}} dryValue"),
-                        target('wetValue{job=~"$job"}', "C", "{{job}} wetValue")],
+                       [target('sensor_raw{plant_name=~"$plant_name"}', "A", "{{plant_name}} raw"),
+                        target('dryValue{plant_name=~"$plant_name"}', "B", "{{plant_name}} dryValue"),
+                        target('wetValue{plant_name=~"$plant_name"}', "C", "{{plant_name}} wetValue")],
                        unit="short", decimals=0))
 panels.append(ts_panel("Status LED state", 0, 58, 12, 8,
-                       [target('status_led{job=~"$job"}', "A", "{{job}}")], unit="short", decimals=0,
+                       [target('status_led{plant_name=~"$plant_name"}', "A", "{{plant_name}}")], unit="short", decimals=0,
                        mappings=STATUS_MAPPINGS,
                        thresholds={"mode": "absolute", "steps": [{"color": "gray", "value": None}]}))
-panels.append(stat_panel("Sensor faults", 12, 58, 6, 8, 'count(sensor_fault{job=~"$job"} == 1)', "short",
+panels.append(stat_panel("Sensor faults", 12, 58, 6, 8, 'count(sensor_fault{plant_name=~"$plant_name"} == 1)', "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "red", "value": 1}]}))
-panels.append(stat_panel("Pump safety errors", 18, 58, 6, 8, 'count(pumpSafetyError{job=~"$job"} == 1)', "short",
+panels.append(stat_panel("Pump safety errors", 18, 58, 6, 8, 'count(pumpSafetyError{plant_name=~"$plant_name"} == 1)', "short",
                          thresholds={"mode": "absolute", "steps": [{"color": "green", "value": None}, {"color": "red", "value": 1}]}))
 
 dashboard = {
@@ -268,16 +269,16 @@ dashboard = {
     "templating": {
         "list": [
             {
-                "name": "job",
+                "name": "plant_name",
                 "type": "query",
                 "datasource": DS,
-                "query": "label_values(soil_moisture_percentage, job)",
+                "query": "label_values(soil_moisture_percentage, plant_name)",
                 "refresh": 2,
                 "multi": True,
                 "includeAll": True,
                 "allValue": ".*",
                 "current": {},
-                "label": "Plant (job)",
+                "label": "Plant",
                 "regex": "",
                 "sort": 1,
                 "hide": 0,

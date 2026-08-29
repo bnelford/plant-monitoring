@@ -73,9 +73,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "count(soil_moisture_percentage{job=~\"$job\"})",
+          "expr": "count(soil_moisture_percentage{plant_name=~\"$plant_name\"})",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -124,9 +124,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "count(status_led{job=~\"$job\"} >= 4 < 6)",
+          "expr": "count(status_led{plant_name=~\"$plant_name\"} >= 4 < 6)",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -175,9 +175,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "count(status_led{job=~\"$job\"} == 6 or sensor_fault{job=~\"$job\"} == 1 or pumpSafetyError{job=~\"$job\"} == 1)",
+          "expr": "count(status_led{plant_name=~\"$plant_name\"} == 6 or sensor_fault{plant_name=~\"$plant_name\"} == 1 or pumpSafetyError{plant_name=~\"$plant_name\"} == 1)",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -228,7 +228,7 @@
           "datasource": "Prometheus",
           "expr": "count(up{job=\"plant-monitors\"} == 0)",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -277,9 +277,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "count(pump_enabled{job=~\"$job\"} == 0)",
+          "expr": "count(pump_enabled{plant_name=~\"$plant_name\"} == 0)",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -363,15 +363,15 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "soil_moisture_percentage{job=~\"$job\"}",
+          "expr": "soil_moisture_percentage{plant_name=~\"$plant_name\"}",
           "refId": "A",
-          "legendFormat": "{{job}} moisture"
+          "legendFormat": "{{plant_name}} moisture"
         },
         {
           "datasource": "Prometheus",
-          "expr": "current_threshold_percentage{job=~\"$job\"}",
+          "expr": "current_threshold_percentage{plant_name=~\"$plant_name\"}",
           "refId": "B",
-          "legendFormat": "{{job}} threshold"
+          "legendFormat": "{{plant_name}} threshold"
         }
       ]
     },
@@ -422,9 +422,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "avg(soil_moisture_percentage{job=~\"$job\"})",
+          "expr": "avg(soil_moisture_percentage{plant_name=~\"$plant_name\"})",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -470,7 +470,7 @@
         },
         "sortBy": [
           {
-            "displayName": "job",
+            "displayName": "plant_name",
             "desc": false
           }
         ]
@@ -478,9 +478,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "soil_moisture_percentage{job=~\"$job\"}",
+          "expr": "soil_moisture_percentage{plant_name=~\"$plant_name\"}",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -556,9 +556,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "pump_state{job=~\"$job\"}",
+          "expr": "pump_state{plant_name=~\"$plant_name\"}",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -621,9 +621,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "sum by (job)(increase(pump_activations_total{job=~\"$job\"}[1h]))",
+          "expr": "sum by (plant_name)(increase(pump_activations_total{plant_name=~\"$plant_name\"}[1h]))",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -686,9 +686,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "sum by (job)(increase(pump_active_seconds_total{job=~\"$job\"}[1h]))",
+          "expr": "sum by (plant_name)(increase(pump_active_seconds_total{plant_name=~\"$plant_name\"}[1h]))",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -733,9 +733,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "sum(increase(pump_activations_total{job=~\"$job\"}[90d]))",
+          "expr": "sum(increase(pump_activations_total{plant_name=~\"$plant_name\"}[90d]))",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -784,9 +784,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "count(pump_enabled{job=~\"$job\"} == 0)",
+          "expr": "count(pump_enabled{plant_name=~\"$plant_name\"} == 0)",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -862,9 +862,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "-deriv(soil_moisture_percentage{job=~\"$job\"}[1h]) * 3600",
+          "expr": "-deriv(soil_moisture_percentage{plant_name=~\"$plant_name\"}[1h]) * 3600",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -927,9 +927,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "-deriv(soil_moisture_percentage{job=~\"$job\"}[1h]) * 3600 * $pot_ml_per_percent",
+          "expr": "-deriv(soil_moisture_percentage{plant_name=~\"$plant_name\"}[1h]) * 3600 * $pot_ml_per_percent",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -974,9 +974,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "avg_over_time((-deriv(soil_moisture_percentage{job=~\"$job\"}[1h]) * 3600 * $pot_ml_per_percent)[24h:1h])",
+          "expr": "avg_over_time((-deriv(soil_moisture_percentage{plant_name=~\"$plant_name\"}[1h]) * 3600 * $pot_ml_per_percent)[24h:1h])",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -1021,9 +1021,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "sum by (job)(increase(pump_activations_total{job=~\"$job\"}[24h]))",
+          "expr": "sum by (plant_name)(increase(pump_activations_total{plant_name=~\"$plant_name\"}[24h]))",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -1122,9 +1122,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "wifiRssi{job=~\"$job\"}",
+          "expr": "wifiRssi{plant_name=~\"$plant_name\"}",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -1187,21 +1187,21 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "sensor_raw{job=~\"$job\"}",
+          "expr": "sensor_raw{plant_name=~\"$plant_name\"}",
           "refId": "A",
-          "legendFormat": "{{job}} raw"
+          "legendFormat": "{{plant_name}} raw"
         },
         {
           "datasource": "Prometheus",
-          "expr": "dryValue{job=~\"$job\"}",
+          "expr": "dryValue{plant_name=~\"$plant_name\"}",
           "refId": "B",
-          "legendFormat": "{{job}} dryValue"
+          "legendFormat": "{{plant_name}} dryValue"
         },
         {
           "datasource": "Prometheus",
-          "expr": "wetValue{job=~\"$job\"}",
+          "expr": "wetValue{plant_name=~\"$plant_name\"}",
           "refId": "C",
-          "legendFormat": "{{job}} wetValue"
+          "legendFormat": "{{plant_name}} wetValue"
         }
       ]
     },
@@ -1328,9 +1328,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "status_led{job=~\"$job\"}",
+          "expr": "status_led{plant_name=~\"$plant_name\"}",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -1379,9 +1379,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "count(sensor_fault{job=~\"$job\"} == 1)",
+          "expr": "count(sensor_fault{plant_name=~\"$plant_name\"} == 1)",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     },
@@ -1430,9 +1430,9 @@
       "targets": [
         {
           "datasource": "Prometheus",
-          "expr": "count(pumpSafetyError{job=~\"$job\"} == 1)",
+          "expr": "count(pumpSafetyError{plant_name=~\"$plant_name\"} == 1)",
           "refId": "A",
-          "legendFormat": "{{job}}"
+          "legendFormat": "{{plant_name}}"
         }
       ]
     }
@@ -1446,16 +1446,16 @@
   "templating": {
     "list": [
       {
-        "name": "job",
+        "name": "plant_name",
         "type": "query",
         "datasource": "Prometheus",
-        "query": "label_values(soil_moisture_percentage, job)",
+        "query": "label_values(soil_moisture_percentage, plant_name)",
         "refresh": 2,
         "multi": true,
         "includeAll": true,
         "allValue": ".*",
         "current": {},
-        "label": "Plant (job)",
+        "label": "Plant",
         "regex": "",
         "sort": 1,
         "hide": 0
