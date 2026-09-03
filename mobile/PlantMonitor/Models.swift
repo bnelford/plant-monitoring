@@ -32,6 +32,10 @@ struct ControllerStatus: Codable, Equatable {
     let dryValue: Int?
     let wetValue: Int?
     let wateringDuration: Int?
+    let greenLo: Double?
+    let greenHi: Double?
+    let targetTolerance: Double?
+    let ledBandWidth: Double?
 }
 
 /// Mirrors the firmware's GET/POST /api/config JSON.
@@ -102,6 +106,10 @@ extension ControllerStatus {
         self.dryValue = json.int(["dryValue", "dry_value", "dry"])
         self.wetValue = json.int(["wetValue", "wet_value", "wet"])
         self.wateringDuration = json.int(["wateringDuration", "watering_duration"])
+        self.greenLo = json.double(["greenLo", "green_lo"])
+        self.greenHi = json.double(["greenHi", "green_hi"])
+        self.targetTolerance = json.double(["targetTolerance", "target_tolerance", "tolerance"])
+        self.ledBandWidth = json.double(["ledBandWidth", "led_band_width", "bandwidth"])
     }
 }
 

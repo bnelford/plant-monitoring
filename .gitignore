@@ -3,3 +3,4 @@
 secrets.h
 src/
 .pio/
+build/
