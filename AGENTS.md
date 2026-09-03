@@ -47,6 +47,7 @@ ssh beelink-minipc-linux.local "cd ~/plant-admin && docker compose build --no-ca
 
 - **Firmware changes**: `pio run` to verify it compiles
 - **Admin UI changes**: deploy to beelink (above), no build step
+- **Mobile app changes**: `./deploy-mobile.sh` (requires iPhone connected via USB with Developer Mode enabled in Settings > Privacy & Security)
 - **No linter or tests** are set up for the firmware or admin UI
 
 ## Architecture
