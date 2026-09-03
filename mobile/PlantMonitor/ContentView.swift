@@ -78,6 +78,14 @@ private struct ControllerRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let status {
+                    MoistureBarView(
+                        moisture: status.moisture,
+                        threshold: status.threshold,
+                        greenLo: status.greenLo,
+                        greenHi: status.greenHi,
+                        targetTolerance: status.targetTolerance,
+                        ledBandWidth: status.ledBandWidth
+                    )
                     HStack(spacing: 10) {
                         if status.pumpState == 1 {
                             Label("Pump", systemImage: "drop.fill").foregroundStyle(.blue)

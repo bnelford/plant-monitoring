@@ -25,12 +25,6 @@ struct ControllerDetailView: View {
                 if let s = status {
                     Text("Status").font(.headline)
                     Label("Moisture: \(s.moisture.map { String(format: "%.0f%%", $0) } ?? "—")", systemImage: "drop.fill")
-                    MoistureBarView(
-                        moisture: s.moisture,
-                        threshold: s.threshold,
-                        greenLo: s.greenLo,
-                        greenHi: s.greenHi
-                    )
                     Label("Raw ADC: \(s.raw.map { String($0) } ?? "—")", systemImage: "gauge")
                     Label("Threshold: \(s.threshold.map { String(format: "%.0f%%", $0) } ?? "—")", systemImage: "target")
                     Label("Pump: \(s.pumpState == 1 ? "ON" : "off")\(s.pumpEnabled == false ? " (disabled)" : "")",
