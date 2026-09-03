@@ -31,38 +31,40 @@ struct MoistureBarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // Caret + bar together
             GeometryReader { geo in
                 let w = geo.size.width
-                ZStack(alignment: .topLeading) {
-                    // Bar — 5 segments
-                    HStack(spacing: 0) {
-                        Color.red
-                            .frame(width: w * pct(th) / 100)
-                        Color.yellow
-                            .frame(width: w * (pct(gl) - pct(th)) / 100)
-                        Color.green
-                            .frame(width: w * (pct(gh) - pct(gl)) / 100)
-                        Color.yellow
-                            .frame(width: w * (pct(oh) - pct(gh)) / 100)
-                        Color.red
-                    }
-                    .frame(height: barHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                let caretY = caretSize + 1
 
-                    // Caret — inverted triangle above bar
-                    let cx = w * caretX() / 100
-                    Path { p in
-                        p.move(to: CGPoint(x: cx, y: 0))
-                        p.addLine(to: CGPoint(x: cx - caretSize, y: -caretSize * 1.2))
-                        p.addLine(to: CGPoint(x: cx + caretSize, y: -caretSize * 1.2))
-                        p.closeSubpath()
-                    }
-                    .fill(Color.white)
-                    .shadow(color: .black.opacity(0.4), radius: 1)
+                // Caret — inverted triangle sitting above the bar
+                let cx = w * caretX() / 100
+                Path { p in
+                    p.move(to: CGPoint(x: cx, y: caretY))
+                    p.addLine(to: CGPoint(x: cx - caretSize, y: 0))
+                    p.addLine(to: CGPoint(x: cx + caretSize, y: 0))
+                    p.closeSubpath()
                 }
+                .fill(Color.white)
+                .shadow(color: .black.opacity(0.5), radius: 1)
+                .position(x: cx, y: caretY / 2)
+
+                // Bar — 5 segments
+                HStack(spacing: 0) {
+                    Color.red
+                        .frame(width: w * pct(th) / 100)
+                    Color.yellow
+                        .frame(width: w * (pct(gl) - pct(th)) / 100)
+                    Color.green
+                        .frame(width: w * (pct(gh) - pct(gl)) / 100)
+                    Color.yellow
+                        .frame(width: w * (pct(oh) - pct(gh)) / 100)
+                    Color.red
+                }
+                .frame(height: barHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .position(x: w / 2, y: caretY + barHeight / 2)
             }
-            .frame(height: barHeight + caretSize + 2)
-            .clipped()
+            .frame(height: barHeight + caretSize + 4)
 
             // Labels at key boundaries
             HStack(spacing: 0) {
