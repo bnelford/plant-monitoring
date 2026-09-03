@@ -46,6 +46,10 @@
   .dot.off{background:#555} .dot.green{background:var(--green);box-shadow:0 0 8px var(--green)}
   .dot.yellow{background:var(--yellow);box-shadow:0 0 8px var(--yellow)} .dot.red{background:var(--red);box-shadow:0 0 8px var(--red)}
   .dot.blue{background:var(--blue);box-shadow:0 0 8px var(--blue)}
+  @keyframes blink1hz { 0%,49%{opacity:1} 50%,100%{opacity:.15} }
+  @keyframes blink2hz { 0%,24%{opacity:1} 25%,49%{opacity:.15} 50%,74%{opacity:1} 75%,100%{opacity:.15} }
+  .dot.blink1 { animation:blink1hz 1s steps(1,end) infinite; }
+  .dot.blink2 { animation:blink2hz .5s steps(1,end) infinite; }
   .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   details { margin-top:12px; }
   summary { cursor:pointer; font-size:13px; color:var(--muted); }
@@ -69,6 +73,17 @@
   .toast { padding:10px 14px; border-radius:10px; font-size:13px; background:#232842; color:var(--txt);
            box-shadow:0 4px 16px rgba(0,0,0,.4); border-left:4px solid var(--accent); }
   .toast.err{ border-left-color:var(--red); } .toast.ok{ border-left-color:var(--green); }
+  .moisture-bar-wrap { margin:6px 0 2px; }
+  .moisture-bar { position:relative; height:18px; border-radius:9px; overflow:visible; }
+  .moisture-bar .seg { position:absolute; top:0; height:100%; }
+  .moisture-bar .seg:first-child { border-radius:9px 0 0 9px; }
+  .moisture-bar .seg:last-child { border-radius:0 9px 9px 0; }
+  .moisture-bar .seg:only-child { border-radius:9px; }
+  .moisture-bar .caret { position:absolute; top:-7px; width:0; height:0;
+    border-left:6px solid transparent; border-right:6px solid transparent; border-top:8px solid var(--txt);
+    transform:translateX(-50%); z-index:2; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .moisture-labels { position:relative; height:14px; margin-top:3px; }
+  .moisture-labels span { position:absolute; transform:translateX(-50%); font-size:10px; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -96,6 +111,7 @@ const LED_LABEL = {
 };
 const DISCOVER_MS = 5000, STATUS_MS = 5000;
 const devices = {}; // name -> {meta, data, error}
+const openDetails = new Set(); // track which settings panels are open
 
 function health(d){
   if(d.error) return {t:"Offline", c:"off"};
@@ -120,7 +136,6 @@ async function discover(){
       if(!devices[d.name]) devices[d.name] = {meta:d, data:null, error:null};
       else devices[d.name].meta = d;
     });
-    pollStatus();
   }catch(e){ toast('Discovery error: '+e, 'err'); render(); }
 }
 function px(p, d){
@@ -202,7 +217,7 @@ function card(d){
   let html = `<span class="pill ${h.c}">${h.t}</span><h2>${esc(name)}</h2>`;
   const stale = d.lastPoll ? (' · updated ' + ago(d.lastPoll)) : '';
   const staleTxt = isStale ? (' · <span class="staletxt">⚠ stale (' + ago(d.lastPoll) + ')</span>') : '';
-  html += `<div class="host">${m.ip||'?'} · MAC ${mac}${d.error ? ' · offline' : (stale + staleTxt)}</div>`;
+  html += `<div class="host">${m.ip||'?'} · MAC ${mac}${data.version ? ' · v'+data.version : ''}${d.error ? ' · offline' : (stale + staleTxt)}</div>`;
 
   if(d.error){
     html += `<div class="row"><span>Status</span><span class="badge err">Unreachable</span></div>`;
@@ -211,7 +226,31 @@ function card(d){
       ? `<span class="badge err">SENSOR FAULT</span>` : '';
     html += `<div class="moist">${data.moisture}% <small>(raw ${data.raw}) ${fault}</small></div>`;
     const st = LED_LABEL[data.ledState] || {t:'?',c:'off'};
-    html += `<div class="row"><span>Status LED</span><span><span class="dot ${st.c}"></span>${st.t}</span></div>`;
+    const blinkCls = data.ledState===4||data.ledState===5 ? ' blink1' : data.ledState===6 ? ' blink2' : '';
+    html += `<div class="row"><span>Status LED</span><span><span class="dot ${st.c}${blinkCls}"></span>${st.t}</span></div>`;
+    if(data.greenLo!==undefined || data.threshold!==undefined){
+      const tol = data.targetTolerance||10, bw = data.ledBandWidth||20;
+      const th = data.threshold;
+      const gl = data.greenLo||(th+tol), gh = data.greenHi||(th+bw+tol), oh = gh+tol;
+      const barMax = Math.max(100, oh+10);
+      const pct = v => Math.max(0, Math.min(100, v/barMax*100));
+      const segs = [
+        {l:0, r:pct(th), c:'var(--red)'},
+        {l:pct(th), r:pct(gl), c:'var(--yellow)'},
+        {l:pct(gl), r:pct(gh), c:'var(--green)'},
+        {l:pct(gh), r:pct(oh), c:'var(--yellow)'},
+        {l:pct(oh), r:100, c:'var(--red)'}
+      ];
+      const caretPct = Math.max(0, Math.min(100, data.moisture/barMax*100));
+      const labels = [
+        {p:pct(0), t:'0'}, {p:pct(th), t:String(th)}, {p:pct(gl), t:String(gl)},
+        {p:pct(gh), t:String(gh)}, {p:pct(oh), t:String(oh)}, {p:100, t:'100'}
+      ];
+      html += `<div class="moisture-bar-wrap"><div class="moisture-bar">` + segs.map(s =>
+        `<div class="seg" style="left:${s.l}%;width:${s.r-s.l}%;background:${s.c}"></div>`
+      ).join('') + `<div class="caret" style="left:${caretPct}%"></div>` +
+      `</div><div class="moisture-labels">${labels.map(l => `<span style="left:${l.p}%">${l.t}</span>`).join('')}</div></div>`;
+    }
     html += `<div class="row"><span>Pump</span><span>${data.pumpState?'<span class="badge warn">Active</span>':'<span class="badge ok">Off</span>'} ${data.pumpEnabled?'':'<span class="badge err">Disabled</span>'}</span></div>`;
     html += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
     html += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
@@ -227,7 +266,8 @@ function card(d){
     <button class="danger" onclick="act('${esc(m.name)}','resetCounter',this)">Reset Counters</button>
   </div>`;
 
-  html += `<details><summary>Settings</summary><div class="cfg">
+  const openAttr = openDetails.has(m.name) ? ' open' : '';
+  html += `<details${openAttr}><summary>Settings</summary><div class="cfg">
     <label>Plant Name</label><input id="${m.name}-plantName" value="${attr(data.plantName||name)}">
     <label>Hostname (optional, blank = plant name)</label><input id="${m.name}-hostname" value="${attr(data.hostname||'')}">
     <div class="grid2">
@@ -240,6 +280,11 @@ function card(d){
   </div></details>`;
 
   el.innerHTML = html;
+  // Restore open state and listen for toggle
+  const det = el.querySelector('details');
+  if(det) det.addEventListener('toggle', () => {
+    if(det.open) openDetails.add(m.name); else openDetails.delete(m.name);
+  });
   return el;
 }
 

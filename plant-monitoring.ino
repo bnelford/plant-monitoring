@@ -51,6 +51,10 @@ unsigned long pumpActiveSeconds = 0; // Total seconds pump has been ON (since bo
 unsigned long lastPumpTime = 0; // Track last pump activation for cooldown
 const unsigned long pumpCooldown = 30000; // 30-second cooldown (ms)
 
+// Non-blocking LED update timing
+unsigned long lastLedUpdate = 0;
+const unsigned long ledUpdateInterval = 200; // Update LEDs every 200ms for visible blinking
+
 // Safety mechanism - pump timeout watchdog
 const unsigned long pumpSafetyTimeout = 10000; // Maximum 10 seconds for any pump operation
 bool pumpSafetyError = false; // Set to true if pump runs too long
@@ -200,58 +204,72 @@ void loop() {
     }
   }
 
-  int moisture = readMoisture(); // Read moisture sensor
+  unsigned long now = millis();
 
-  // Drive the on-board 3-LED status monitor from the current moisture reading
-  updateStatusLEDs(moisture);
-
-  // Detailed debug output
-  Serial.print("Soil Moisture: "); // Print moisture level to Serial Monitor
-  Serial.print(moisture);
-  Serial.print("% | Threshold: ");
-  Serial.print(moistureThreshold);
-  Serial.print("% | Pump Control: ");
-  Serial.print(pumpEnabled ? "ENABLED" : "DISABLED");
-  Serial.print(" | LED: ");
-  Serial.print(getLedState(moisture) == 1 ? "GREEN" :
-               getLedState(moisture) == 2 ? "YELLOW-SOLID(OVER)" :
-               getLedState(moisture) == 3 ? "RED-SOLID(OVER)" :
-               getLedState(moisture) == 4 ? "YELLOW-BLINK(UNDER)" :
-               getLedState(moisture) == 5 ? "RED-BLINK(UNDER)" :
-               getLedState(moisture) == 6 ? "FAULT" : "OFF");
-  Serial.print(" | Relay Pin: ");
-  Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW)");
-
-  // Safety check: Force relay OFF if pump control is disabled or safety error
-  if (!pumpEnabled || pumpSafetyError) {
-    if (digitalRead(relayPin) == LOW) {
-      digitalWrite(relayPin, HIGH);
-      Serial.println("!!! WARNING: Relay was ON when pump disabled - forcing OFF !!!");
-    }
+  // Update LEDs frequently (every 200ms) so 1 Hz / 2 Hz blink patterns are visible
+  if (now - lastLedUpdate >= ledUpdateInterval) {
+    lastLedUpdate = now;
+    int moisture = readMoisture();
+    updateStatusLEDs(moisture);
   }
 
-  // Control Pump (Automatic) with safety checks
-  if (pumpEnabled && !pumpSafetyError && !sensorFault && moisture < moistureThreshold) {
-    unsigned long currentTime = millis();
-    if (currentTime - lastPumpTime >= pumpCooldown) {
-      pumpActivations++;
-      Serial.println("Pump ON (auto), Activations: " + String(pumpActivations));
-      unsigned long startTime = millis();
+  // Full sensor read + pump control + debug every ~1 second
+  static unsigned long lastFullCycle = 0;
+  if (now - lastFullCycle >= 1000) {
+    lastFullCycle = now;
 
-      bool success = runPumpSafely(wateringDuration);
+    int moisture = readMoisture(); // Read moisture sensor
 
-      if (success) {
-        lastPumpTime = millis();
-        unsigned long duration = (lastPumpTime - startTime) / 1000;
-        pumpActiveSeconds += duration;
-        Serial.println("Pump OFF (auto), Total Active Seconds: " + String(pumpActiveSeconds));
-      } else {
-        // Safety error occurred - pump is now disabled
-        Serial.println("!!! AUTOMATIC PUMP OPERATION ABORTED - SAFETY ERROR !!!");
+    // Drive the on-board 3-LED status monitor from the current moisture reading
+    updateStatusLEDs(moisture);
+
+    // Detailed debug output
+    Serial.print("Soil Moisture: "); // Print moisture level to Serial Monitor
+    Serial.print(moisture);
+    Serial.print("% | Threshold: ");
+    Serial.print(moistureThreshold);
+    Serial.print("% | Pump Control: ");
+    Serial.print(pumpEnabled ? "ENABLED" : "DISABLED");
+    Serial.print(" | LED: ");
+    Serial.print(getLedState(moisture) == 1 ? "GREEN" :
+                 getLedState(moisture) == 2 ? "YELLOW-SOLID(OVER)" :
+                 getLedState(moisture) == 3 ? "RED-SOLID(OVER)" :
+                 getLedState(moisture) == 4 ? "YELLOW-BLINK(UNDER)" :
+                 getLedState(moisture) == 5 ? "RED-BLINK(UNDER)" :
+                 getLedState(moisture) == 6 ? "FAULT" : "OFF");
+    Serial.print(" | Relay Pin: ");
+    Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW)");
+
+    // Safety check: Force relay OFF if pump control is disabled or safety error
+    if (!pumpEnabled || pumpSafetyError) {
+      if (digitalRead(relayPin) == LOW) {
+        digitalWrite(relayPin, HIGH);
+        Serial.println("!!! WARNING: Relay was ON when pump disabled - forcing OFF !!!");
+      }
+    }
+
+    // Control Pump (Automatic) with safety checks
+    if (pumpEnabled && !pumpSafetyError && !sensorFault && moisture < moistureThreshold) {
+      unsigned long currentTime = millis();
+      if (currentTime - lastPumpTime >= pumpCooldown) {
+        pumpActivations++;
+        Serial.println("Pump ON (auto), Activations: " + String(pumpActivations));
+        unsigned long startTime = millis();
+
+        bool success = runPumpSafely(wateringDuration);
+
+        if (success) {
+          lastPumpTime = millis();
+          unsigned long duration = (lastPumpTime - startTime) / 1000;
+          pumpActiveSeconds += duration;
+          Serial.println("Pump OFF (auto), Total Active Seconds: " + String(pumpActiveSeconds));
+        } else {
+          // Safety error occurred - pump is now disabled
+          Serial.println("!!! AUTOMATIC PUMP OPERATION ABORTED - SAFETY ERROR !!!");
+        }
       }
     }
   }
-  delay(1000); // Check every 1 second
 }
 
 int readMoisture() {
@@ -895,6 +913,10 @@ void handleApiStatus() {
   json += "\"raw\":" + String(lastSensorRaw) + ",";
   json += "\"sensorFault\":" + String(sensorFault ? 1 : 0) + ",";
   json += "\"threshold\":" + String(moistureThreshold) + ",";
+  json += "\"targetTolerance\":" + String(targetTolerance) + ",";
+  json += "\"ledBandWidth\":" + String(ledBandWidth) + ",";
+  json += "\"greenLo\":" + String(moistureThreshold + targetTolerance) + ",";
+  json += "\"greenHi\":" + String(moistureThreshold + ledBandWidth + targetTolerance) + ",";
   json += "\"ledState\":" + String(ledState) + ",";
   json += "\"ledEnabled\":" + String(ledEnabled ? 1 : 0) + ",";
   json += "\"pumpEnabled\":" + String(pumpEnabled ? 1 : 0) + ",";
@@ -903,6 +925,7 @@ void handleApiStatus() {
   json += "\"wifiConnected\":" + String(WiFi.status() == WL_CONNECTED ? 1 : 0) + ",";
   json += "\"wifiRssi\":" + String(WiFi.RSSI()) + ",";
   json += "\"uptime\":" + String(millis() / 1000) + ",";
+  json += "\"wateringDuration\":" + String(wateringDuration) + ",";
   json += "\"dryValue\":" + String(dryValue) + ",";
   json += "\"wetValue\":" + String(wetValue) + ",";
   json += "\"pumpActivations\":" + String(pumpActivations) + ",";

@@ -244,6 +244,19 @@ module (`d1_mini`, `nodemcuv2`, or `esp12e`).
 **Wi-Fi credentials:** copy `secrets.h.example` to `secrets.h` and fill in your
 real SSID/password (the file is gitignored so it never gets committed).
 
+### OTA deploy to all controllers
+
+`./build-and-deploy.sh` builds the firmware once with PlatformIO, then flashes
+every controller over Wi-Fi via OTA — no USB cable needed.
+
+```bash
+./build-and-deploy.sh
+```
+
+The script runs `espota.py` (bundled with the ESP8266 Arduino core) against
+each controller IP. Edit the `CONTROLLERS` array in the script to add or
+remove devices.
+
 On **v3+** the device also supports **OTA**: after the first USB flash,
 subsequent uploads can be pushed over Wi-Fi to the device's OTA hostname
 (`<plantName|hostname>-<MAC>`).
