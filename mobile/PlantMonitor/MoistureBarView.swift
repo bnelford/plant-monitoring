@@ -62,19 +62,26 @@ struct MoistureBarView: View {
 
             // Labels — aligned to segment boundaries
             let labelY = barY + barHeight + 3
-            let labels: [(text: String, x: CGFloat)] = [
-                ("0", 0),
-                ("\(Int(th))%", w * pct(th) / 100),
-                ("\(Int(gl))%", w * pct(gl) / 100),
-                ("\(Int(gh))%", w * pct(gh) / 100),
-                ("100", w),
-            ]
-            ForEach(Array(labels.enumerated()), id: \.offset) { _, lbl in
-                Text(lbl.text)
-                    .font(.system(size: 9))
-                    .foregroundStyle(.secondary)
-                    .position(x: lbl.x, y: labelY)
-            }
+            Text("0%")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .position(x: 0, y: labelY)
+            Text("\(Int(th))%")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .position(x: w * pct(th) / 100, y: labelY)
+            Text("\(Int(gl))%")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .position(x: w * pct(gl) / 100, y: labelY)
+            Text("\(Int(gh))%")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .position(x: w * pct(gh) / 100, y: labelY)
+            Text("100%")
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+                .position(x: w, y: labelY)
         }
         .frame(height: barHeight + caretSize + labelHeight + 8)
     }
