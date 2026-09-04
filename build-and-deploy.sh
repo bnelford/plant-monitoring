@@ -16,7 +16,11 @@ FIRMWARE=".pio/build/d1_mini/firmware.bin"
 
 # ─── Build ──────────────────────────────────────────────────────
 echo "Building firmware..."
-pio run --silent
+pio run 2>&1 | tail -3
+if [ ! -f "$FIRMWARE" ]; then
+  echo "ERROR: Build failed — no firmware binary found"
+  exit 1
+fi
 echo "Build complete: $FIRMWARE ($(wc -c < "$FIRMWARE") bytes)"
 echo ""
 
@@ -25,7 +29,7 @@ FAIL=0
 for entry in "${CONTROLLERS[@]}"; do
   IFS='|' read -r name ip <<< "$entry"
   echo -n "  $name ($ip)... "
-  if python3 "$ESPOTA" -i "$ip" -f "$FIRMWARE" -r 2>&1 | grep -q "Done"; then
+  if python3 "$ESPOTA" -i "$ip" -f "$FIRMWARE" -r 2>&1 | tr -d '\r' | grep -q "Done"; then
     echo "OK"
   else
     echo "FAILED"
