@@ -273,6 +273,8 @@ function card(d){
     <div class="grid2">
       <div><label>Threshold (%)</label><input id="${m.name}-moistureThreshold" type="number" value="${data.threshold!==undefined?data.threshold:''}"></div>
       <div><label>Duration (ms)</label><input id="${m.name}-wateringDuration" type="number" value="${data.wateringDuration!==undefined?data.wateringDuration:''}"></div>
+      <div><label>Tolerance (%)</label><input id="${m.name}-targetTolerance" type="number" value="${data.targetTolerance!==undefined?data.targetTolerance:''}"></div>
+      <div><label>Bandwidth (%)</label><input id="${m.name}-ledBandWidth" type="number" value="${data.ledBandWidth!==undefined?data.ledBandWidth:''}"></div>
       <div><label>Dry (air) ADC</label><input id="${m.name}-dryValue" type="number" value="${data.dryValue!==undefined?data.dryValue:''}"></div>
       <div><label>Wet (water) ADC</label><input id="${m.name}-wetValue" type="number" value="${data.wetValue!==undefined?data.wetValue:''}"></div>
     </div>
@@ -307,6 +309,8 @@ async function saveCfg(name){
     plantName:v('plantName'), hostname:v('hostname'),
     moistureThreshold:Number(v('moistureThreshold')),
     wateringDuration:Number(v('wateringDuration')),
+    targetTolerance:Number(v('targetTolerance')),
+    ledBandWidth:Number(v('ledBandWidth')),
     dryValue:Number(v('dryValue')), wetValue:Number(v('wetValue'))
   };
   try{

@@ -16,9 +16,6 @@ const int ledRedPin = D5;    // On-board status LED: RED   (dry / needs water)
 const int ledYellowPin = D6; // On-board status LED: YELLOW (moisture getting low)
 const int ledGreenPin = D7;  // On-board status LED: GREEN  (well watered)
 
-const int ledBandWidth = 20;      // Moisture % offset that centers the green "good" band
-const int targetTolerance = 10;   // +/- band around the green center that stays solid green
-
 // EEPROM structure - only for configuration, not counters
 struct Settings {
   int moistureThreshold;
@@ -29,6 +26,8 @@ struct Settings {
   bool ledEnabled;   // On-board status LED enabled state
   int dryValue;      // Moisture ADC reading in dry air (calibration)
   int wetValue;      // Moisture ADC reading submerged in water (calibration)
+  int targetTolerance;  // +/- band around green center
+  int ledBandWidth;     // Width of green "good" band
 };
 
 // Configurable variables (saved to EEPROM)
@@ -40,6 +39,8 @@ bool pumpEnabled = false; // Pump control enabled by default
 bool ledEnabled = true;   // On-board status LED enabled by default
 int dryValue = 600;  // ADC reading when soil is dry (in air) — calibrated via EEPROM
 int wetValue = 300;  // ADC reading when soil is wet (submerged) — calibrated via EEPROM
+int targetTolerance = 10;  // +/- band around the green center that stays solid green
+int ledBandWidth = 20;     // Moisture % offset that centers the green "good" band
 
 // Wi-Fi keep-alive
 unsigned long lastWifiAttempt = 0;                  // Last time we tried to (re)connect
@@ -403,6 +404,18 @@ void loadSettings() {
     wetValue = 300;
   }
 
+  // LED band settings (defaults if uninitialized EEPROM)
+  if (settings.targetTolerance >= 1 && settings.targetTolerance <= 50) {
+    targetTolerance = settings.targetTolerance;
+  } else {
+    targetTolerance = 10;
+  }
+  if (settings.ledBandWidth >= 5 && settings.ledBandWidth <= 80) {
+    ledBandWidth = settings.ledBandWidth;
+  } else {
+    ledBandWidth = 20;
+  }
+
   // Counters always start at 0 on boot - Prometheus tracks historical data
   pumpActivations = 0;
   pumpActiveSeconds = 0;
@@ -424,6 +437,8 @@ void saveSettings() {
   settings.ledEnabled = ledEnabled;   // Save status LED enabled state
   settings.dryValue = dryValue;       // Save sensor calibration
   settings.wetValue = wetValue;
+  settings.targetTolerance = targetTolerance;  // Save LED band settings
+  settings.ledBandWidth = ledBandWidth;
   // Note: counters are NOT saved - Prometheus tracks them
   EEPROM.put(0, settings);
   EEPROM.commit();
@@ -942,6 +957,8 @@ void handleApiConfigGet() {
   json += "\"wateringDuration\":" + String(wateringDuration) + ",";
   json += "\"dryValue\":" + String(dryValue) + ",";
   json += "\"wetValue\":" + String(wetValue) + ",";
+  json += "\"targetTolerance\":" + String(targetTolerance) + ",";
+  json += "\"ledBandWidth\":" + String(ledBandWidth) + ",";
   json += "\"pumpEnabled\":" + String(pumpEnabled ? 1 : 0) + ",";
   json += "\"ledEnabled\":" + String(ledEnabled ? 1 : 0);
   json += "}";
@@ -989,6 +1006,18 @@ void handleApiConfigPost() {
     int nw = wv.length() > 0 ? wv.toInt() : wetValue;
     if (nd > nw && nd <= 1024 && nw >= 0) { dryValue = nd; wetValue = nw; updated = true; }
     else msg += "Invalid calibration; ";
+  }
+  String tt = jsonArg(body, "targetTolerance");
+  if (tt.length() > 0) {
+    int v = tt.toInt();
+    if (v >= 1 && v <= 50) { targetTolerance = v; updated = true; }
+    else msg += "Invalid targetTolerance; ";
+  }
+  String bw = jsonArg(body, "ledBandWidth");
+  if (bw.length() > 0) {
+    int v = bw.toInt();
+    if (v >= 5 && v <= 80) { ledBandWidth = v; updated = true; }
+    else msg += "Invalid ledBandWidth; ";
   }
 
   if (updated) {

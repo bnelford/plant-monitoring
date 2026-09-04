@@ -44,6 +44,8 @@ struct ControllerConfig: Codable {
     var hostname: String?
     var moistureThreshold: Double?
     var wateringDuration: Int?
+    var targetTolerance: Int?
+    var ledBandWidth: Int?
     var dryValue: Int?
     var wetValue: Int?
 }
@@ -119,6 +121,8 @@ extension ControllerConfig {
         self.hostname = json.string(["hostname"])
         self.moistureThreshold = json.double(["moistureThreshold", "moisture_threshold", "threshold"])
         self.wateringDuration = json.int(["wateringDuration", "watering_duration"])
+        self.targetTolerance = json.int(["targetTolerance", "target_tolerance", "tolerance"])
+        self.ledBandWidth = json.int(["ledBandWidth", "led_band_width", "bandwidth"])
         self.dryValue = json.int(["dryValue", "dry_value", "dry"])
         self.wetValue = json.int(["wetValue", "wet_value", "wet"])
     }

@@ -128,6 +128,14 @@ private struct SettingsForm: View {
                          "How long the pump runs during a single watering cycle, in milliseconds.") {
                 TextField("", value: $config.wateringDuration, format: .number)
             }
+            settingField("Tolerance (%)",
+                         "Band around the green zone that stays green. Default: 10.") {
+                TextField("", value: $config.targetTolerance, format: .number)
+            }
+            settingField("Bandwidth (%)",
+                         "Width of the green 'good' moisture band. Default: 20.") {
+                TextField("", value: $config.ledBandWidth, format: .number)
+            }
             settingField("Dry value (ADC)",
                          "Raw sensor reading in completely dry soil. Used to calibrate the moisture percentage.") {
                 TextField("", value: $config.dryValue, format: .number)
