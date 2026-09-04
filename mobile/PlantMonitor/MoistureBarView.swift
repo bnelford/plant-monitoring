@@ -24,29 +24,11 @@ struct MoistureBarView: View {
         CGFloat(max(0, min(100, v / barMax * 100)))
     }
 
-    private func caretX() -> CGFloat {
-        guard let m = moisture else { return 50 }
-        return pct(m)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // Caret + bar together
             GeometryReader { geo in
                 let w = geo.size.width
-                let caretY = caretSize + 1
-
-                // Caret — inverted triangle sitting above the bar
-                let cx = w * caretX() / 100
-                Path { p in
-                    p.move(to: CGPoint(x: cx, y: caretY))
-                    p.addLine(to: CGPoint(x: cx - caretSize, y: 0))
-                    p.addLine(to: CGPoint(x: cx + caretSize, y: 0))
-                    p.closeSubpath()
-                }
-                .fill(Color.white)
-                .shadow(color: .black.opacity(0.5), radius: 1)
-                .position(x: cx, y: caretY / 2)
+                let caretY: CGFloat = 0
 
                 // Bar — 5 segments
                 HStack(spacing: 0) {
@@ -62,7 +44,20 @@ struct MoistureBarView: View {
                 }
                 .frame(height: barHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
-                .position(x: w / 2, y: caretY + barHeight / 2)
+                .offset(y: caretSize + 2)
+
+                // Caret — inverted triangle, tip pointing down at the bar
+                if let m = moisture {
+                    let cx = w * pct(m) / 100
+                    Path { p in
+                        p.move(to: CGPoint(x: cx - caretSize, y: caretY))
+                        p.addLine(to: CGPoint(x: cx, y: caretY + caretSize * 1.2))
+                        p.addLine(to: CGPoint(x: cx + caretSize, y: caretY))
+                        p.closeSubpath()
+                    }
+                    .fill(Color.white)
+                    .shadow(color: .black.opacity(0.5), radius: 1)
+                }
             }
             .frame(height: barHeight + caretSize + 4)
 
