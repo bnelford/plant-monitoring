@@ -18,7 +18,7 @@ struct MoistureBarView: View {
     private var gh: Double { greenHi ?? (th + bw + tol) }
     private var oh: Double { (greenHi ?? (th + bw + tol)) + tol }
 
-    private var barMax: Double { max(100, oh + 10) }
+    private var barMax: Double { 100 }
 
     private func pct(_ v: Double) -> CGFloat {
         CGFloat(max(0, min(100, v / barMax * 100)))
