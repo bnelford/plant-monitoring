@@ -39,6 +39,9 @@ python3 ~/.platformio/packages/framework-arduinoespressif8266/tools/espota.py \
 
 ```bash
 # Deploy to beelink
+./deploy-admin.sh
+
+# Or manually:
 scp admin-ui/static/index.html beelink-minipc-linux.local:~/plant-admin/static/
 ssh beelink-minipc-linux.local "cd ~/plant-admin && docker compose build --no-cache && docker compose up -d"
 ```

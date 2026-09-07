@@ -78,14 +78,6 @@ private struct ControllerRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let status {
-                    MoistureBarView(
-                        moisture: status.moisture,
-                        threshold: status.threshold,
-                        greenLo: status.greenLo,
-                        greenHi: status.greenHi,
-                        targetTolerance: status.targetTolerance,
-                        ledBandWidth: status.ledBandWidth
-                    )
                     HStack(spacing: 10) {
                         if status.pumpState == 1 {
                             Label("Pump", systemImage: "drop.fill").foregroundStyle(.blue)
@@ -123,25 +115,60 @@ private struct ControllerRow: View {
 
     private var gauge: some View {
         let value = status?.moisture ?? 0
-        let tickAngle = Angle.degrees(min(max(status?.threshold ?? 0, 0), 100) / 100 * 360)
+        let tol = Double(status?.targetTolerance ?? 10)
+        let bw = Double(status?.ledBandWidth ?? 20)
+        let th = Double(status?.threshold ?? 10)
+        let gl = status?.greenLo ?? (th + tol)
+        let gh = status?.greenHi ?? (th + bw + tol)
+        let oh = (status?.greenHi ?? (th + bw + tol)) + tol
+        let barMax = max(100.0, oh + 10)
+
+        func arc(_ v: Double) -> Double { min(max(v / barMax, 0), 1) }
+
         return ZStack {
-            Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 6)
-            Circle()
-                .trim(from: 0, to: CGFloat(min(max(value, 0), 100) / 100))
-                .stroke(moistureColor, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+            // Background ring
+            Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 7)
+
+            // Colored arcs: red → yellow → green → yellow → red
+            let arcs: [(from: Double, to: Double, color: Color)] = [
+                (0, arc(th), .red),
+                (arc(th), arc(gl), .yellow),
+                (arc(gl), arc(gh), .green),
+                (arc(gh), arc(oh), .yellow),
+                (arc(oh), 1, .red),
+            ]
+            ForEach(Array(arcs.enumerated()), id: \.offset) { _, arc in
+                Circle()
+                    .trim(from: CGFloat(arc.from), to: CGFloat(arc.to))
+                    .stroke(arc.color, style: StrokeStyle(lineWidth: 7, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+            }
+
+            // Threshold tick
             if status?.threshold != nil {
+                let tickAngle = Angle.degrees(arc(th) * 360 - 90)
                 Rectangle()
                     .fill(Color.primary)
-                    .frame(width: 2.5, height: 9)
-                    .offset(y: -21)
+                    .frame(width: 2, height: 8)
+                    .offset(y: -23)
                     .rotationEffect(tickAngle)
             }
+
+            // Moisture marker — small white circle
+            let markerAngle = Angle.degrees(arc(value) * 360 - 90)
+            Circle()
+                .fill(Color.white)
+                .frame(width: 5, height: 5)
+                .overlay(Circle().stroke(Color.black.opacity(0.3), lineWidth: 0.5))
+                .offset(y: -23)
+                .rotationEffect(markerAngle)
+
+            // Center text
             Text(status == nil ? "?" : "\(Int(value))%")
                 .font(.caption2.bold())
                 .foregroundStyle(moistureColor)
         }
-        .frame(width: 46, height: 46)
+        .frame(width: 50, height: 50)
     }
 
     private var moistureColor: Color {
