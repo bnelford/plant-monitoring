@@ -167,6 +167,16 @@ private struct ControllerRow: View {
             Text(status == nil ? "?" : "\(Int(value))%")
                 .font(.caption2.bold())
                 .foregroundStyle(moistureColor)
+
+            // Dry/Wet labels at 12 o'clock
+            Text("DRY")
+                .font(.system(size: 6, weight: .bold))
+                .foregroundStyle(.secondary)
+                .offset(x: 18, y: -20)
+            Text("WET")
+                .font(.system(size: 6, weight: .bold))
+                .foregroundStyle(.secondary)
+                .offset(x: -18, y: -20)
         }
         .frame(width: 50, height: 50)
     }
