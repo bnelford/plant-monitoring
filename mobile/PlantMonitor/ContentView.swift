@@ -126,57 +126,56 @@ private struct ControllerRow: View {
         func arc(_ v: Double) -> Double { min(max(v / barMax, 0), 1) }
 
         return ZStack {
-            // Background ring
-            Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 7)
-
-            // Colored arcs: red → yellow → green → yellow → red
-            let arcs: [(from: Double, to: Double, color: Color)] = [
-                (0, arc(th), .red),
-                (arc(th), arc(gl), .yellow),
-                (arc(gl), arc(gh), .green),
-                (arc(gh), arc(oh), .yellow),
-                (arc(oh), 1, .red),
-            ]
-            ForEach(Array(arcs.enumerated()), id: \.offset) { _, arc in
+            // Tapered ring: thin at top (dry), fat at bottom (wet)
+            let segments = 30
+            ForEach(0..<segments, id: \.self) { i in
+                let t = Double(i) / Double(segments)
+                let tNext = Double(i + 1) / Double(segments)
+                let fromFrac = t
+                let toFrac = tNext
+                // Width tapers from 2 at top to 10 at bottom
+                let w = 2 + 8 * (1 - cos(t * .pi * 2)) / 2
+                // Find which band this segment falls in
+                let segMid = (fromFrac + toFrac) / 2
+                let segColor: Color = {
+                    if segMid < arc(th) { return .red }
+                    if segMid < arc(gl) { return .yellow }
+                    if segMid < arc(gh) { return .green }
+                    if segMid < arc(oh) { return .yellow }
+                    return .red
+                }()
                 Circle()
-                    .trim(from: CGFloat(arc.from), to: CGFloat(arc.to))
-                    .stroke(arc.color, style: StrokeStyle(lineWidth: 7, lineCap: .butt))
+                    .trim(from: CGFloat(fromFrac), to: CGFloat(toFrac))
+                    .stroke(segColor, style: StrokeStyle(lineWidth: w, lineCap: .butt))
                     .rotationEffect(.degrees(-90))
             }
 
             // Threshold tick
             if status?.threshold != nil {
                 let tickAngle = Angle.degrees(arc(th) * 360)
+                // Outer radius at this angle: ring goes from ~22 (thin) to ~18 (fat)
+                let tickR: CGFloat = 22 - 4 * (1 - cos(arc(th) * .pi * 2)) / 2
                 Rectangle()
                     .fill(Color.primary)
-                    .frame(width: 2, height: 8)
-                    .offset(y: -23)
+                    .frame(width: 1.5, height: 5)
+                    .offset(y: -tickR)
                     .rotationEffect(tickAngle)
             }
 
-            // Moisture marker — small white circle
+            // Moisture marker
             let markerAngle = Angle.degrees(arc(value) * 360)
+            let markerR: CGFloat = 22 - 4 * (1 - cos(arc(value) * .pi * 2)) / 2
             Circle()
                 .fill(Color.white)
-                .frame(width: 5, height: 5)
+                .frame(width: 4, height: 4)
                 .overlay(Circle().stroke(Color.black.opacity(0.3), lineWidth: 0.5))
-                .offset(y: -23)
+                .offset(y: -markerR)
                 .rotationEffect(markerAngle)
 
             // Center text
             Text(status == nil ? "?" : "\(Int(value))%")
                 .font(.caption2.bold())
                 .foregroundStyle(moistureColor)
-
-            // Dry/Wet labels at 12 o'clock
-            Text("DRY")
-                .font(.system(size: 6, weight: .bold))
-                .foregroundStyle(.secondary)
-                .offset(x: 18, y: -20)
-            Text("WET")
-                .font(.system(size: 6, weight: .bold))
-                .foregroundStyle(.secondary)
-                .offset(x: -18, y: -20)
         }
         .frame(width: 50, height: 50)
     }
