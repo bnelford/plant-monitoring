@@ -5,10 +5,16 @@ set -euo pipefail
 PROJECT="mobile/PlantMonitor.xcodeproj"
 SCHEME="PlantMonitor"
 
-# List simulators that xcodebuild can actually use
-SIMS=$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -showdestinations 2>/dev/null \
-  | grep "platform:iOS Simulator" \
-  | grep -v "placeholder" || true)
+# List all available iOS simulators
+SIMS=$(xcrun simctl list devices available -j 2>/dev/null | python3 -c "
+import json, sys
+data = json.load(sys.stdin)
+for runtime, devices in data.get('devices', {}).items():
+    if 'iOS' in runtime:
+        for dev in devices:
+            if dev.get('isAvailable'):
+                print(f\"{dev['udid']}|{dev['name']}\")
+" 2>/dev/null || true)
 
 if [ -z "$SIMS" ]; then
   echo "No iOS simulators found. Install them via Xcode > Settings > Platforms."
@@ -18,9 +24,7 @@ fi
 # Build arrays of UUIDs and names
 UUIDS=()
 NAMES=()
-while IFS= read -r line; do
-  uuid=$(echo "$line" | grep -oE 'id:[0-9A-F-]+' | sed 's/id://')
-  name=$(echo "$line" | grep -oE 'name:[^,}]+' | sed 's/name://' | xargs)
+while IFS='|' read -r uuid name; do
   [ -n "$uuid" ] && UUIDS+=("$uuid") && NAMES+=("$name")
 done <<< "$SIMS"
 
