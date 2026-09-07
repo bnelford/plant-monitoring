@@ -5,41 +5,52 @@ set -euo pipefail
 PROJECT="mobile/PlantMonitor.xcodeproj"
 SCHEME="PlantMonitor"
 
-# List available iOS simulators
-SIMS=$(xcrun simctl list devices available | grep -E "iPhone|iPad" || true)
+# List simulators that xcodebuild can actually use
+SIMS=$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -showdestinations 2>/dev/null \
+  | grep "platform:iOS Simulator" \
+  | grep -v "placeholder" || true)
 
 if [ -z "$SIMS" ]; then
   echo "No iOS simulators found. Install them via Xcode > Settings > Platforms."
   exit 1
 fi
 
-SIM_COUNT=$(echo "$SIMS" | wc -l | tr -d '[:space:]')
+# Build arrays of UUIDs and names
+UUIDS=()
+NAMES=()
+while IFS= read -r line; do
+  uuid=$(echo "$line" | grep -oE 'id:[0-9A-F-]+' | sed 's/id://')
+  name=$(echo "$line" | grep -oE 'name:[^,}]+' | sed 's/name://' | xargs)
+  [ -n "$uuid" ] && UUIDS+=("$uuid") && NAMES+=("$name")
+done <<< "$SIMS"
+
+SIM_COUNT=${#UUIDS[@]}
 
 if [ "$SIM_COUNT" -eq 1 ]; then
-  SIM_ID=$(echo "$SIMS" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
-  SIM_NAME=$(echo "$SIMS" | sed 's/(.*//' | xargs)
+  SIM_ID="${UUIDS[0]}"
+  SIM_NAME="${NAMES[0]}"
   echo "Using: $SIM_NAME ($SIM_ID)"
 elif [ -n "${1:-}" ]; then
   SIM_ID="$1"
-  SIM_NAME=$(echo "$SIMS" | grep "$SIM_ID" | sed 's/(.*//' | xargs || echo "Unknown")
+  SIM_NAME="Unknown"
+  for i in "${!UUIDS[@]}"; do
+    [ "${UUIDS[$i]}" = "$SIM_ID" ] && SIM_NAME="${NAMES[$i]}" && break
+  done
   echo "Using: $SIM_NAME ($SIM_ID)"
 else
   echo "Available simulators:"
-  i=1
-  while IFS= read -r line; do
-    uuid=$(echo "$line" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
-    name=$(echo "$line" | sed 's/(.*//' | xargs)
-    echo "  $i. $name ($uuid)"
-    i=$((i + 1))
-  done <<< "$SIMS"
+  for i in "${!UUIDS[@]}"; do
+    echo "  $((i+1)). ${NAMES[$i]} (${UUIDS[$i]})"
+  done
   echo ""
   read -p "Choose simulator (1-$SIM_COUNT): " CHOICE
-  SIM_ID=$(echo "$SIMS" | sed -n "${CHOICE}p" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
-  SIM_NAME=$(echo "$SIMS" | sed -n "${CHOICE}p" | sed 's/(.*//' | xargs)
-  if [ -z "$SIM_ID" ]; then
+  CHOICE=$((CHOICE - 1))
+  if [ "$CHOICE" -lt 0 ] || [ "$CHOICE" -ge "$SIM_COUNT" ]; then
     echo "Invalid choice"
     exit 1
   fi
+  SIM_ID="${UUIDS[$CHOICE]}"
+  SIM_NAME="${NAMES[$CHOICE]}"
   echo "Using: $SIM_NAME ($SIM_ID)"
 fi
 echo ""
@@ -61,8 +72,8 @@ xcodebuild \
   -destination "platform=iOS Simulator,id=$SIM_ID" \
   -configuration Debug \
   -derivedDataPath build \
-  -quiet \
-  build 2>&1 | tail -3
+  -sdk iphonesimulator \
+  build 2>&1 | tail -5
 
 APP=$(find build/Build/Products/Debug-iphonesimulator -name "*.app" -maxdepth 1 | head -1)
 if [ -z "$APP" ]; then
