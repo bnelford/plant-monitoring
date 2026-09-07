@@ -53,7 +53,8 @@ xcodebuild \
   -destination "id=$DEVICE_ID" \
   -configuration Debug \
   -derivedDataPath build \
-  build 2>&1 | tail -3
+  -allowProvisioningUpdates \
+  build 2>&1 | tail -5
 
 APP=$(find build/Build/Products/Debug-iphoneos -name "*.app" -maxdepth 1 | head -1)
 if [ -z "$APP" ]; then
