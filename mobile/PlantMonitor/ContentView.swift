@@ -146,7 +146,7 @@ private struct ControllerRow: View {
 
             // Threshold tick
             if status?.threshold != nil {
-                let tickAngle = Angle.degrees(arc(th) * 360 - 90)
+                let tickAngle = Angle.degrees(arc(th) * 360)
                 Rectangle()
                     .fill(Color.primary)
                     .frame(width: 2, height: 8)
@@ -155,7 +155,7 @@ private struct ControllerRow: View {
             }
 
             // Moisture marker — small white circle
-            let markerAngle = Angle.degrees(arc(value) * 360 - 90)
+            let markerAngle = Angle.degrees(arc(value) * 360)
             Circle()
                 .fill(Color.white)
                 .frame(width: 5, height: 5)
