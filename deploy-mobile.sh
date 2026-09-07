@@ -13,32 +13,35 @@ if [ -z "$DEVICES" ]; then
   exit 1
 fi
 
-# Count devices
-DEVICE_COUNT=$(echo "$DEVICES" | wc -l | tr -d ' ')
+# Extract UUIDs (format: 8-4-4-4-12 hex)
+UUIDS=$(echo "$DEVICES" | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')
+
+DEVICE_COUNT=$(echo "$UUIDS" | wc -l | tr -d ' ')
 
 if [ "$DEVICE_COUNT" -eq 1 ]; then
-  # Only one device — use it automatically
-  DEVICE_ID=$(echo "$DEVICES" | awk '{print $3}')
-  DEVICE_NAME=$(echo "$DEVICES" | awk '{print $1}')
-  echo "Using: $DEVICE_NAME ($DEVICE_ID)"
+  DEVICE_ID=$(echo "$UUIDS")
+  echo "Using: $DEVICE_ID"
 elif [ -n "${1:-}" ]; then
-  # Device ID passed as argument
   DEVICE_ID="$1"
-  DEVICE_NAME=$(echo "$DEVICES" | grep "$DEVICE_ID" | awk '{print $1}' || echo "Unknown")
-  echo "Using: $DEVICE_NAME ($DEVICE_ID)"
+  echo "Using: $DEVICE_ID"
 else
-  # Multiple devices — let user choose
   echo "Connected devices:"
-  echo "$DEVICES" | awk '{print NR". "$1" ("$3")"}'
+  i=1
+  while IFS= read -r uuid; do
+    # Get model name: text after last "paired)" or "DDI)"
+    model=$(echo "$DEVICES" | grep "$uuid" | sed 's/.*paired) //' | sed 's/.*DDI) //' | xargs)
+    [ -z "$model" ] && model="iOS Device"
+    echo "  $i. $model ($uuid)"
+    i=$((i + 1))
+  done <<< "$UUIDS"
   echo ""
   read -p "Choose device (1-$DEVICE_COUNT): " CHOICE
-  DEVICE_ID=$(echo "$DEVICES" | sed -n "${CHOICE}p" | awk '{print $3}')
-  DEVICE_NAME=$(echo "$DEVICES" | sed -n "${CHOICE}p" | awk '{print $1}')
+  DEVICE_ID=$(echo "$UUIDS" | sed -n "${CHOICE}p")
   if [ -z "$DEVICE_ID" ]; then
     echo "Invalid choice"
     exit 1
   fi
-  echo "Using: $DEVICE_NAME ($DEVICE_ID)"
+  echo "Using: $DEVICE_ID"
 fi
 echo ""
 
@@ -61,7 +64,7 @@ echo "Build complete: $APP"
 echo ""
 
 # ─── Install ────────────────────────────────────────────────────
-echo "Installing on $DEVICE_NAME..."
+echo "Installing..."
 devicectl device install app --device "$DEVICE_ID" "$APP"
 echo ""
-echo "Done. Open PlantMonitor on your $DEVICE_NAME."
+echo "Done. Open PlantMonitor on your device."
