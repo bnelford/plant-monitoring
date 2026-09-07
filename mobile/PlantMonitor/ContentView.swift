@@ -133,8 +133,8 @@ private struct ControllerRow: View {
                 let tNext = Double(i + 1) / Double(segments)
                 let fromFrac = t
                 let toFrac = tNext
-                // Width tapers from 2 at top to 10 at bottom
-                let w = 2 + 8 * (1 - cos(t * .pi * 2)) / 2
+                // Width tapers linearly from 2 at top to 10 just before completing circle
+                let w = 2 + 8 * t
                 // Find which band this segment falls in
                 let segMid = (fromFrac + toFrac) / 2
                 let segColor: Color = {
@@ -153,21 +153,22 @@ private struct ControllerRow: View {
             // Threshold tick
             if status?.threshold != nil {
                 let tickAngle = Angle.degrees(arc(th) * 360)
-                // Outer radius at this angle: ring goes from ~22 (thin) to ~18 (fat)
-                let tickR: CGFloat = 22 - 4 * (1 - cos(arc(th) * .pi * 2)) / 2
+                let tickW: CGFloat = 2 + 8 * CGFloat(arc(th))
+                let tickR: CGFloat = 25 - tickW / 2
                 Rectangle()
                     .fill(Color.primary)
-                    .frame(width: 1.5, height: 5)
+                    .frame(width: 1.5, height: tickW + 2)
                     .offset(y: -tickR)
                     .rotationEffect(tickAngle)
             }
 
             // Moisture marker
             let markerAngle = Angle.degrees(arc(value) * 360)
-            let markerR: CGFloat = 22 - 4 * (1 - cos(arc(value) * .pi * 2)) / 2
+            let markerW: CGFloat = 2 + 8 * CGFloat(arc(value))
+            let markerR: CGFloat = 25 - markerW / 2
             Circle()
                 .fill(Color.white)
-                .frame(width: 4, height: 4)
+                .frame(width: 3, height: 3)
                 .overlay(Circle().stroke(Color.black.opacity(0.3), lineWidth: 0.5))
                 .offset(y: -markerR)
                 .rotationEffect(markerAngle)
