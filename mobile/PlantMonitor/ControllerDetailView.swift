@@ -32,8 +32,9 @@ struct ControllerDetailView: View {
                     Label("Wi-Fi: \(s.wifiConnected == true ? "\(s.wifiRssi ?? 0) dBm" : "down")", systemImage: "wifi")
                     Label("LED: \(s.led.label)", systemImage: "lightbulb.fill")
                         .foregroundStyle(s.led.colors.first ?? .gray)
-                    Label("Last Fed: \(foodAgo(s.lastFoodDate))", systemImage: "leaf.fill")
-                        .foregroundStyle(.green)
+                    let foodIntervalVal = Double(status?.foodInterval ?? 0) > 0 ? Double(status?.foodInterval ?? 0) : Double(config?.foodInterval ?? 0)
+                    Label("Last Fed: \(foodAgo(s.lastFoodDate, interval: foodIntervalVal))", systemImage: "leaf.fill")
+                        .foregroundStyle(foodColor(s.lastFoodDate, interval: foodIntervalVal))
                     if s.sensorFault == true {
                         Label("SENSOR FAULT", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                     }
@@ -147,6 +148,10 @@ private struct SettingsForm: View {
                          "Raw sensor reading in fully wet soil. Used to calibrate the moisture percentage.") {
                 TextField("", value: $config.wetValue, format: .number)
             }
+            settingField("Feed every (days)",
+                         "Remind to feed the plant on this interval. Set to 0 to disable.") {
+                TextField("", value: $config.foodInterval, format: .number)
+            }
             Button("Save Settings", action: onSave).buttonStyle(.borderedProminent)
         }
     }
@@ -160,13 +165,29 @@ private struct SettingsForm: View {
     }
 }
 
-private func foodAgo(_ ts: Double?) -> String {
+private func foodAgo(_ ts: Double?, interval: Double?) -> String {
     guard let ts, ts > 0 else { return "Never" }
     let now = Date().timeIntervalSince1970
     let diff = now - ts
     if diff < 0 { return "Just now" }
     let days = Int(diff / 86400)
+    if let interval, interval > 0 {
+        let remaining = Int(interval) - days
+        if remaining <= 0 { return "Overdue by \(abs(remaining)) days" }
+        if remaining <= 3 { return "Feed in \(remaining) days" }
+        return "\(days) days ago (next in \(remaining) days)"
+    }
     if days == 0 { return "Today" }
     if days == 1 { return "Yesterday" }
     return "\(days) days ago"
+}
+
+private func foodColor(_ ts: Double?, interval: Double?) -> Color {
+    guard let ts, ts > 0, let interval, interval > 0 else { return .green }
+    let now = Date().timeIntervalSince1970
+    let days = Int((now - ts) / 86400)
+    let remaining = Int(interval) - days
+    if remaining <= 0 { return .red }
+    if remaining <= 3 { return .yellow }
+    return .green
 }

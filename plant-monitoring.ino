@@ -30,6 +30,7 @@ struct Settings {
   int targetTolerance;  // +/- band around green center
   int ledBandWidth;     // Width of green "good" band
   uint32_t lastFoodDate; // Unix timestamp of last plant food (0 = never)
+  uint16_t foodInterval; // Days between feedings (0 = disabled)
 };
 
 // Configurable variables (saved to EEPROM)
@@ -44,6 +45,7 @@ int wetValue = 300;  // ADC reading when soil is wet (submerged) — calibrated 
 int targetTolerance = 10;  // +/- band around the green center that stays solid green
 int ledBandWidth = 20;     // Moisture % offset that centers the green "good" band
 unsigned long lastFoodDate = 0; // Unix timestamp of last plant food (0 = never)
+uint16_t foodInterval = 0;      // Days between feedings (0 = disabled)
 
 // Wi-Fi keep-alive
 unsigned long lastWifiAttempt = 0;                  // Last time we tried to (re)connect
@@ -423,6 +425,11 @@ void loadSettings() {
   }
 
   lastFoodDate = settings.lastFoodDate;
+  if (settings.foodInterval >= 0 && settings.foodInterval <= 365) {
+    foodInterval = settings.foodInterval;
+  } else {
+    foodInterval = 0;
+  }
 
   // Counters always start at 0 on boot - Prometheus tracks historical data
   pumpActivations = 0;
@@ -448,6 +455,7 @@ void saveSettings() {
   settings.targetTolerance = targetTolerance;  // Save LED band settings
   settings.ledBandWidth = ledBandWidth;
   settings.lastFoodDate = lastFoodDate;        // Save plant food timestamp
+  settings.foodInterval = foodInterval;        // Save feeding interval
   // Note: counters are NOT saved - Prometheus tracks them
   EEPROM.put(0, settings);
   EEPROM.commit();
@@ -954,7 +962,8 @@ void handleApiStatus() {
   json += "\"wetValue\":" + String(wetValue) + ",";
   json += "\"pumpActivations\":" + String(pumpActivations) + ",";
   json += "\"pumpActiveSeconds\":" + String(pumpActiveSeconds) + ",";
-  json += "\"lastFoodDate\":" + String(lastFoodDate);
+  json += "\"lastFoodDate\":" + String(lastFoodDate) + ",";
+  json += "\"foodInterval\":" + String(foodInterval);
   json += "}";
   apiRespond(200, json);
 }
@@ -971,7 +980,8 @@ void handleApiConfigGet() {
   json += "\"ledBandWidth\":" + String(ledBandWidth) + ",";
   json += "\"pumpEnabled\":" + String(pumpEnabled ? 1 : 0) + ",";
   json += "\"ledEnabled\":" + String(ledEnabled ? 1 : 0) + ",";
-  json += "\"lastFoodDate\":" + String(lastFoodDate);
+  json += "\"lastFoodDate\":" + String(lastFoodDate) + ",";
+  json += "\"foodInterval\":" + String(foodInterval);
   json += "}";
   apiRespond(200, json);
 }
@@ -1034,6 +1044,12 @@ void handleApiConfigPost() {
   if (lf.length() > 0) {
     unsigned long v = lf.toInt();
     lastFoodDate = v; updated = true;
+  }
+  String fi = jsonArg(body, "foodInterval");
+  if (fi.length() > 0) {
+    int v = fi.toInt();
+    if (v >= 0 && v <= 365) { foodInterval = v; updated = true; }
+    else msg += "Invalid foodInterval; ";
   }
 
   if (updated) {

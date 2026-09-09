@@ -37,6 +37,7 @@ struct ControllerStatus: Codable, Equatable {
     let targetTolerance: Double?
     let ledBandWidth: Double?
     let lastFoodDate: Double?
+    let foodInterval: Double?
 }
 
 /// Mirrors the firmware's GET/POST /api/config JSON.
@@ -49,6 +50,8 @@ struct ControllerConfig: Codable {
     var ledBandWidth: Int?
     var dryValue: Int?
     var wetValue: Int?
+    var lastFoodDate: Double?
+    var foodInterval: Int?
 }
 
 struct ActionRequest: Codable {
@@ -114,6 +117,7 @@ extension ControllerStatus {
         self.targetTolerance = json.double(["targetTolerance", "target_tolerance", "tolerance"])
         self.ledBandWidth = json.double(["ledBandWidth", "led_band_width", "bandwidth"])
         self.lastFoodDate = json.double(["lastFoodDate", "last_food_date"])
+        self.foodInterval = json.double(["foodInterval", "food_interval"])
     }
 }
 
@@ -127,6 +131,8 @@ extension ControllerConfig {
         self.ledBandWidth = json.int(["ledBandWidth", "led_band_width", "bandwidth"])
         self.dryValue = json.int(["dryValue", "dry_value", "dry"])
         self.wetValue = json.int(["wetValue", "wet_value", "wet"])
+        self.lastFoodDate = json.double(["lastFoodDate", "last_food_date"])
+        self.foodInterval = json.int(["foodInterval", "food_interval"])
     }
 }
 

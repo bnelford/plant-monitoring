@@ -170,12 +170,18 @@ function ago(ts){
   if(s < 3600) return Math.floor(s/60)+'m ago';
   return Math.floor(s/3600)+'h ago';
 }
-function foodAgo(ts){
+function foodAgo(ts, interval){
   if(!ts || ts===0) return 'Never';
   const nowSec = Math.floor(Date.now()/1000);
   const diff = nowSec - ts;
   if(diff < 0) return 'Just now';
   const days = Math.floor(diff / 86400);
+  if(interval && interval > 0) {
+    const remaining = interval - days;
+    if(remaining <= 0) return '<span style="color:var(--red);font-weight:600">Overdue by ' + Math.abs(remaining) + ' days</span>';
+    if(remaining <= 3) return '<span style="color:var(--yellow)">Feed in ' + remaining + ' days</span>';
+    return days + ' days ago (next in ' + remaining + ' days)';
+  }
   if(days === 0) return 'Today';
   if(days === 1) return 'Yesterday';
   return days + ' days ago';
@@ -264,7 +270,7 @@ function card(d){
     }
     html += `<div class="row"><span>Pump</span><span>${data.pumpState?'<span class="badge warn">Active</span>':'<span class="badge ok">Off</span>'} ${data.pumpEnabled?'':'<span class="badge err">Disabled</span>'}</span></div>`;
     html += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
-    html += `<div class="row"><span>Last Fed</span><span>${foodAgo(data.lastFoodDate)}</span></div>`;
+    html += `<div class="row"><span>Last Fed</span><span>${foodAgo(data.lastFoodDate, data.foodInterval)}</span></div>`;
     html += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
   } else {
     html += `<div class="row"><span>Status</span><span class="badge warn">Loading…</span></div>`;
@@ -290,6 +296,7 @@ function card(d){
       <div><label>Bandwidth (%)</label><input id="${m.name}-ledBandWidth" type="number" value="${data.ledBandWidth!==undefined?data.ledBandWidth:''}"></div>
       <div><label>Dry (air) ADC</label><input id="${m.name}-dryValue" type="number" value="${data.dryValue!==undefined?data.dryValue:''}"></div>
       <div><label>Wet (water) ADC</label><input id="${m.name}-wetValue" type="number" value="${data.wetValue!==undefined?data.wetValue:''}"></div>
+      <div><label>Feed every (days)</label><input id="${m.name}-foodInterval" type="number" value="${data.foodInterval!==undefined?data.foodInterval:''}" placeholder="0=off"></div>
     </div>
     <button onclick="saveCfg('${esc(m.name)}')">Save Settings</button>
   </div></details>`;
@@ -324,7 +331,8 @@ async function saveCfg(name){
     wateringDuration:Number(v('wateringDuration')),
     targetTolerance:Number(v('targetTolerance')),
     ledBandWidth:Number(v('ledBandWidth')),
-    dryValue:Number(v('dryValue')), wetValue:Number(v('wetValue'))
+    dryValue:Number(v('dryValue')), wetValue:Number(v('wetValue')),
+    foodInterval:Number(v('foodInterval'))
   };
   try{
     const r = await fetch(px('config', d), {method:'POST',
