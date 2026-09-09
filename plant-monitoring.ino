@@ -425,6 +425,8 @@ void loadSettings() {
   }
 
   lastFoodDate = settings.lastFoodDate;
+  // Reset garbage EEPROM value (0xFFFFFFFF = uninitialized)
+  if (lastFoodDate == 0xFFFFFFFF) lastFoodDate = 0;
   if (settings.foodInterval >= 0 && settings.foodInterval <= 365) {
     foodInterval = settings.foodInterval;
   } else {

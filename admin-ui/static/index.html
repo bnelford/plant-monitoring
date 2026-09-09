@@ -203,11 +203,12 @@ function render(){
   const names = Object.keys(devices);
   updateSummary(names);
   const grid = document.getElementById('grid');
-  // Remember which settings panels were open
-  const openBefore = new Set();
-  grid.querySelectorAll('details[open]').forEach(d => {
-    const name = d.closest('.card')?.querySelector('h2')?.textContent;
-    if(name) openBefore.add(name);
+  // Preserve cards with open settings panels
+  const preserved = new Map();
+  grid.querySelectorAll('.card').forEach(card => {
+    if(card.querySelector('details[open]')) {
+      preserved.set(card.dataset.name, card);
+    }
   });
   grid.innerHTML = '';
   if(names.length === 0){
@@ -222,13 +223,11 @@ function render(){
   // faults first, then by name
   names.sort((a,b)=>{ const sa=severity(devices[a]), sb=severity(devices[b]); return sa!==sb ? sa-sb : a.localeCompare(b); });
   names.forEach(n => {
-    // Skip re-rendering cards with open settings panels to preserve cursor/form state
-    const existing = grid.querySelector(`.card[data-name="${CSS.escape(n)}"]`);
-    if(existing && existing.querySelector('details[open]')) {
-      grid.appendChild(existing);
-      return;
+    if(preserved.has(n)) {
+      grid.appendChild(preserved.get(n));
+    } else {
+      grid.appendChild(card(devices[n]));
     }
-    grid.appendChild(card(devices[n]));
   });
   restoreFormValues(saved);
 }

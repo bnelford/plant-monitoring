@@ -101,7 +101,10 @@ struct ControllerDetailView: View {
     }
 
     private func save() async {
-        guard let config else { return }
+        guard let config else {
+            message = "Cannot save: config not loaded. Pull to refresh."
+            return
+        }
         do {
             let ok = try await APIClient.saveConfig(config, to: controller)
             message = ok ? "Saved" : "Save rejected"
