@@ -3,6 +3,7 @@
 #include <ArduinoOTA.h>
 #include <ESP8266mDNS.h>
 #include <EEPROM.h>
+#include <time.h>
 
 // Wi-Fi credentials are provided by secrets.h (gitignored — keep real values out of the repo)
 #include "secrets.h"
@@ -28,6 +29,7 @@ struct Settings {
   int wetValue;      // Moisture ADC reading submerged in water (calibration)
   int targetTolerance;  // +/- band around green center
   int ledBandWidth;     // Width of green "good" band
+  uint32_t lastFoodDate; // Unix timestamp of last plant food (0 = never)
 };
 
 // Configurable variables (saved to EEPROM)
@@ -41,6 +43,7 @@ int dryValue = 600;  // ADC reading when soil is dry (in air) — calibrated via
 int wetValue = 300;  // ADC reading when soil is wet (submerged) — calibrated via EEPROM
 int targetTolerance = 10;  // +/- band around the green center that stays solid green
 int ledBandWidth = 20;     // Moisture % offset that centers the green "good" band
+unsigned long lastFoodDate = 0; // Unix timestamp of last plant food (0 = never)
 
 // Wi-Fi keep-alive
 unsigned long lastWifiAttempt = 0;                  // Last time we tried to (re)connect
@@ -122,6 +125,9 @@ void setup() {
   }
   Serial.println("\nConnected to WiFi. IP: ");
   Serial.println(WiFi.localIP());
+
+  // Configure NTP for timestamps
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
 
   // Force relay OFF after WiFi connection
   digitalWrite(relayPin, HIGH);
@@ -416,6 +422,8 @@ void loadSettings() {
     ledBandWidth = 20;
   }
 
+  lastFoodDate = settings.lastFoodDate;
+
   // Counters always start at 0 on boot - Prometheus tracks historical data
   pumpActivations = 0;
   pumpActiveSeconds = 0;
@@ -439,6 +447,7 @@ void saveSettings() {
   settings.wetValue = wetValue;
   settings.targetTolerance = targetTolerance;  // Save LED band settings
   settings.ledBandWidth = ledBandWidth;
+  settings.lastFoodDate = lastFoodDate;        // Save plant food timestamp
   // Note: counters are NOT saved - Prometheus tracks them
   EEPROM.put(0, settings);
   EEPROM.commit();
@@ -944,7 +953,8 @@ void handleApiStatus() {
   json += "\"dryValue\":" + String(dryValue) + ",";
   json += "\"wetValue\":" + String(wetValue) + ",";
   json += "\"pumpActivations\":" + String(pumpActivations) + ",";
-  json += "\"pumpActiveSeconds\":" + String(pumpActiveSeconds);
+  json += "\"pumpActiveSeconds\":" + String(pumpActiveSeconds) + ",";
+  json += "\"lastFoodDate\":" + String(lastFoodDate);
   json += "}";
   apiRespond(200, json);
 }
@@ -960,7 +970,8 @@ void handleApiConfigGet() {
   json += "\"targetTolerance\":" + String(targetTolerance) + ",";
   json += "\"ledBandWidth\":" + String(ledBandWidth) + ",";
   json += "\"pumpEnabled\":" + String(pumpEnabled ? 1 : 0) + ",";
-  json += "\"ledEnabled\":" + String(ledEnabled ? 1 : 0);
+  json += "\"ledEnabled\":" + String(ledEnabled ? 1 : 0) + ",";
+  json += "\"lastFoodDate\":" + String(lastFoodDate);
   json += "}";
   apiRespond(200, json);
 }
@@ -1018,6 +1029,11 @@ void handleApiConfigPost() {
     int v = bw.toInt();
     if (v >= 5 && v <= 80) { ledBandWidth = v; updated = true; }
     else msg += "Invalid ledBandWidth; ";
+  }
+  String lf = jsonArg(body, "lastFoodDate");
+  if (lf.length() > 0) {
+    unsigned long v = lf.toInt();
+    lastFoodDate = v; updated = true;
   }
 
   if (updated) {
@@ -1088,6 +1104,10 @@ void handleApiAction() {
     digitalWrite(ledYellowPin, LOW);
     digitalWrite(ledGreenPin, LOW);
     msg = "LED test complete";
+  } else if (action == "markFood") {
+    lastFoodDate = time(NULL);
+    saveSettings();
+    msg = "Plant food recorded";
   } else {
     msg = "Unknown action";
     code = 400;

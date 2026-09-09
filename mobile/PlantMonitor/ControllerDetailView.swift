@@ -32,6 +32,8 @@ struct ControllerDetailView: View {
                     Label("Wi-Fi: \(s.wifiConnected == true ? "\(s.wifiRssi ?? 0) dBm" : "down")", systemImage: "wifi")
                     Label("LED: \(s.led.label)", systemImage: "lightbulb.fill")
                         .foregroundStyle(s.led.colors.first ?? .gray)
+                    Label("Last Fed: \(foodAgo(s.lastFoodDate))", systemImage: "leaf.fill")
+                        .foregroundStyle(.green)
                     if s.sensorFault == true {
                         Label("SENSOR FAULT", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                     }
@@ -48,6 +50,7 @@ struct ControllerDetailView: View {
                 ])
                 actionRow([
                     ("Test LEDs", "testLeds"),
+                    ("Mark Fed", "markFood"),
                     ("Reset Counters", "resetCounter"),
                 ])
 
@@ -155,4 +158,15 @@ private struct SettingsForm: View {
             Text(caption).font(.caption).foregroundStyle(.secondary)
         }
     }
+}
+
+private func foodAgo(_ ts: Double?) -> String {
+    guard let ts, ts > 0 else { return "Never" }
+    let now = Date().timeIntervalSince1970
+    let diff = now - ts
+    if diff < 0 { return "Just now" }
+    let days = Int(diff / 86400)
+    if days == 0 { return "Today" }
+    if days == 1 { return "Yesterday" }
+    return "\(days) days ago"
 }

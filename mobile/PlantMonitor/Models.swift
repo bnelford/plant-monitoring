@@ -36,6 +36,7 @@ struct ControllerStatus: Codable, Equatable {
     let greenHi: Double?
     let targetTolerance: Double?
     let ledBandWidth: Double?
+    let lastFoodDate: Double?
 }
 
 /// Mirrors the firmware's GET/POST /api/config JSON.
@@ -112,6 +113,7 @@ extension ControllerStatus {
         self.greenHi = json.double(["greenHi", "green_hi"])
         self.targetTolerance = json.double(["targetTolerance", "target_tolerance", "tolerance"])
         self.ledBandWidth = json.double(["ledBandWidth", "led_band_width", "bandwidth"])
+        self.lastFoodDate = json.double(["lastFoodDate", "last_food_date"])
     }
 }
 

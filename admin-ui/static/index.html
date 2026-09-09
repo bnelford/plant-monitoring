@@ -67,6 +67,7 @@
   .empty .ring { width:46px; height:46px; border-radius:50%; margin-top:22px;
                  border:5px solid #ffffff1a; border-top-color:var(--accent); animation:spin 1.1s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
+  .food-info { font-size:12px; color:var(--muted); margin-top:2px; }
   .dots::after { content:''; animation:dots 1.4s steps(4,end) infinite; }
   @keyframes dots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
   .toasts { position:fixed; right:16px; bottom:16px; display:flex; flex-direction:column; gap:8px; z-index:10; }
@@ -169,6 +170,16 @@ function ago(ts){
   if(s < 3600) return Math.floor(s/60)+'m ago';
   return Math.floor(s/3600)+'h ago';
 }
+function foodAgo(ts){
+  if(!ts || ts===0) return 'Never';
+  const nowSec = Math.floor(Date.now()/1000);
+  const diff = nowSec - ts;
+  if(diff < 0) return 'Just now';
+  const days = Math.floor(diff / 86400);
+  if(days === 0) return 'Today';
+  if(days === 1) return 'Yesterday';
+  return days + ' days ago';
+}
 function render(){
   const names = Object.keys(devices);
   updateSummary(names);
@@ -253,6 +264,7 @@ function card(d){
     }
     html += `<div class="row"><span>Pump</span><span>${data.pumpState?'<span class="badge warn">Active</span>':'<span class="badge ok">Off</span>'} ${data.pumpEnabled?'':'<span class="badge err">Disabled</span>'}</span></div>`;
     html += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
+    html += `<div class="row"><span>Last Fed</span><span>${foodAgo(data.lastFoodDate)}</span></div>`;
     html += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
   } else {
     html += `<div class="row"><span>Status</span><span class="badge warn">Loading…</span></div>`;
@@ -263,6 +275,7 @@ function card(d){
     <button class="warn" onclick="act('${esc(m.name)}','togglePumpEnable',this)">Toggle Pump</button>
     <button class="warn" onclick="act('${esc(m.name)}','toggleLedEnable',this)">Toggle LED</button>
     <button class="info" onclick="act('${esc(m.name)}','testLeds',this)">Test LEDs</button>
+    <button class="info" onclick="act('${esc(m.name)}','markFood',this)">🌿 Mark as Fed</button>
     <button class="danger" onclick="act('${esc(m.name)}','resetCounter',this)">Reset Counters</button>
   </div>`;
 
