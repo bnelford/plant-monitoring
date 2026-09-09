@@ -312,8 +312,7 @@ function card(d){
     <button class="info" onclick="act('${esc(m.name)}','markFood',this)">🌿 Mark as Fed</button>
   </div>`;
 
-  const openAttr = openDetails.has(m.name) ? ' open' : '';
-  html += `<details${openAttr}><summary>Settings</summary><div class="cfg">
+  html += `<details><summary>Settings</summary><div class="cfg">
     <label>Plant Name</label><input id="${m.name}-plantName" value="${attr(data.plantName||name)}">
     <label>Hostname (optional, blank = plant name)</label><input id="${m.name}-hostname" value="${attr(data.hostname||'')}">
     <div class="grid2">
