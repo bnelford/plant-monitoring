@@ -186,7 +186,21 @@ function foodAgo(ts, interval){
   if(days === 1) return 'Yesterday';
   return days + ' days ago';
 }
+function saveFormValues(){
+  const vals = {};
+  document.querySelectorAll('.cfg input').forEach(el => {
+    if(el.id) vals[el.id] = el.value;
+  });
+  return vals;
+}
+function restoreFormValues(vals){
+  if(!vals) return;
+  document.querySelectorAll('.cfg input').forEach(el => {
+    if(el.id && vals[el.id] !== undefined) el.value = vals[el.id];
+  });
+}
 function render(){
+  const saved = saveFormValues();
   const names = Object.keys(devices);
   updateSummary(names);
   const grid = document.getElementById('grid');
@@ -203,6 +217,7 @@ function render(){
   // faults first, then by name
   names.sort((a,b)=>{ const sa=severity(devices[a]), sb=severity(devices[b]); return sa!==sb ? sa-sb : a.localeCompare(b); });
   names.forEach(n => grid.appendChild(card(devices[n])));
+  restoreFormValues(saved);
 }
 
 function updateSummary(names){
