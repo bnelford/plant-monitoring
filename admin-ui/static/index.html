@@ -112,7 +112,6 @@ const LED_LABEL = {
 };
 const DISCOVER_MS = 5000, STATUS_MS = 5000;
 const devices = {}; // name -> {meta, data, error}
-const openDetails = new Set(); // track which settings panels are open
 
 function health(d){
   if(d.error) return {t:"Offline", c:"off"};
@@ -204,6 +203,12 @@ function render(){
   const names = Object.keys(devices);
   updateSummary(names);
   const grid = document.getElementById('grid');
+  // Remember which settings panels were open
+  const openBefore = new Set();
+  grid.querySelectorAll('details[open]').forEach(d => {
+    const name = d.closest('.card')?.querySelector('h2')?.textContent;
+    if(name) openBefore.add(name);
+  });
   grid.innerHTML = '';
   if(names.length === 0){
     grid.innerHTML = `<div class="empty">
@@ -216,7 +221,15 @@ function render(){
   }
   // faults first, then by name
   names.sort((a,b)=>{ const sa=severity(devices[a]), sb=severity(devices[b]); return sa!==sb ? sa-sb : a.localeCompare(b); });
-  names.forEach(n => grid.appendChild(card(devices[n])));
+  names.forEach(n => {
+    // Skip re-rendering cards with open settings panels to preserve cursor/form state
+    const existing = grid.querySelector(`.card[data-name="${CSS.escape(n)}"]`);
+    if(existing && existing.querySelector('details[open]')) {
+      grid.appendChild(existing);
+      return;
+    }
+    grid.appendChild(card(devices[n]));
+  });
   restoreFormValues(saved);
 }
 
@@ -243,6 +256,7 @@ function card(d){
   const h = health(d);
   const isStale = d.lastPoll && !d.error && (Date.now() - d.lastPoll > STATUS_MS * 2.5);
   el.className = 'card' + (d.error ? ' offline' : '') + (h.c==='red' && !d.error ? ' alert' : '') + (isStale ? ' stale' : '');
+  el.dataset.name = m.name;
   const name = (m.txt && m.txt.name) ? m.txt.name : (m.name||'?');
   const mac  = (m.txt && m.txt.mac) ? m.txt.mac : '?';
 
@@ -316,11 +330,6 @@ function card(d){
   </div></details>`;
 
   el.innerHTML = html;
-  // Restore open state and listen for toggle
-  const det = el.querySelector('details');
-  if(det) det.addEventListener('toggle', () => {
-    if(det.open) openDetails.add(m.name); else openDetails.delete(m.name);
-  });
   return el;
 }
 
