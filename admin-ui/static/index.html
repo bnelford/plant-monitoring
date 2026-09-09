@@ -282,7 +282,6 @@ function card(d){
     <button class="warn" onclick="act('${esc(m.name)}','toggleLedEnable',this)">Toggle LED</button>
     <button class="info" onclick="act('${esc(m.name)}','testLeds',this)">Test LEDs</button>
     <button class="info" onclick="act('${esc(m.name)}','markFood',this)">🌿 Mark as Fed</button>
-    <button class="danger" onclick="act('${esc(m.name)}','resetCounter',this)">Reset Counters</button>
   </div>`;
 
   const openAttr = openDetails.has(m.name) ? ' open' : '';

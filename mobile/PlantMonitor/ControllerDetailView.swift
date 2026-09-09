@@ -52,7 +52,6 @@ struct ControllerDetailView: View {
                 actionRow([
                     ("Test LEDs", "testLeds"),
                     ("Mark Fed", "markFood"),
-                    ("Reset Counters", "resetCounter"),
                 ])
 
                 if let config {

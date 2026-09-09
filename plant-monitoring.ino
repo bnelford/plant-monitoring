@@ -1103,10 +1103,6 @@ void handleApiAction() {
     }
     saveSettings();
     msg = "LED " + String(ledEnabled ? "enabled" : "disabled");
-  } else if (action == "resetCounter") {
-    pumpActivations = 0;
-    pumpActiveSeconds = 0;
-    msg = "Counters reset";
   } else if (action == "testLeds") {
     int seq[] = {ledRedPin, ledYellowPin, ledGreenPin};
     for (int i = 0; i < 3; i++) {
