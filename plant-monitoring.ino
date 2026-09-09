@@ -678,7 +678,7 @@ void handleAdminGet_DEPRECATED() {
   html += "<div class='section'><div class='section-title'>Configuration</div>";
   html += "<form action='/admin' method='POST'>";
   html += "<label>Plant Name</label><input type='text' name='plantName' value='" + String(plantName) + "' maxlength='20'>";
-  html += "<label>Hostname (optional)</label><input type='text' name='hostname' value='" + hostname + "' maxlength='20' pattern='[a-zA-Z0-9_]*' placeholder='Leave empty to use plant name' title='Naming convention: letters, numbers and underscores only (no spaces), max 20 characters. Used as the OTA hostname; if blank it falls back to the plant name. Final device name: host-MAC or plant-MAC.'>";
+  html += "<label>Hostname (optional)</label><input type='text' name='hostname' value='" + hostname + "' maxlength='20' pattern='[a-zA-Z0-9_-]*' placeholder='Leave empty to use plant name' title='Naming convention: letters, numbers, hyphens and underscores only (no spaces), max 20 characters. Used as the OTA hostname; if blank it falls back to the plant name. Final device name: host-MAC or plant-MAC.'>";
   html += "<label>Moisture Threshold (%)</label><input type='number' name='moistureThreshold' value='" + String(moistureThreshold) + "' min='0' max='100'>";
   html += "<label>Watering Duration (ms)</label><input type='number' name='wateringDuration' value='" + String(wateringDuration) + "' min='1000' max='30000'>";
   html += "<label>Sensor Calibration — Dry reading (in air)</label><input type='number' name='dryValue' value='" + String(dryValue) + "' min='0' max='1024'>";
@@ -722,7 +722,7 @@ void handleAdminPost_DEPRECATED() {
         if (newHostname.length() > 0) {
           valid = true;
           for (char c : newHostname) {
-            if (!isAlphaNumeric(c) && c != '_') {
+            if (!isAlphaNumeric(c) && c != '_' && c != '-') {
               valid = false;
               break;
             }
@@ -1004,7 +1004,7 @@ void handleApiConfigPost() {
       bool valid = (hn.length() == 0);
       for (unsigned int i = 0; i < hn.length(); i++) {
         char c = hn.charAt(i);
-        if (isAlphaNumeric(c) || c == '_') valid = true; else { valid = false; break; }
+        if (isAlphaNumeric(c) || c == '_' || c == '-') valid = true; else { valid = false; break; }
       }
       if (valid) { hostname = hn; updated = true; }
       else msg += "Invalid hostname; ";

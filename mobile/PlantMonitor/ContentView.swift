@@ -37,6 +37,9 @@ struct ContentView: View {
                         }
                     }
                     .listStyle(.plain)
+                    .refreshable {
+                        discovery.refresh()
+                    }
                 }
             }
             .navigationTitle("Plant Monitors")

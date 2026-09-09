@@ -9,6 +9,7 @@ CONTROLLERS=(
   "Areca Palm|192.168.0.209"
   "Ficus Fatteus|192.168.0.114"
   "Sago Palm|192.168.0.57"
+  "Monstera Thai Constellation|192.168.0.126"
 )
 
 ESPOTA="$HOME/.platformio/packages/framework-arduinoespressif8266/tools/espota.py"

@@ -22,6 +22,11 @@ final class DiscoveryService: NSObject, ObservableObject {
         pending.forEach { $0.stop() }; pending.removeAll()
     }
 
+    func refresh() {
+        stop()
+        start()
+    }
+
     private func upsert(_ c: PlantController) {
         DispatchQueue.main.async {
             if let i = self.controllers.firstIndex(where: { $0.id == c.id }) {
