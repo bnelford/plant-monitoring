@@ -13,8 +13,9 @@ MAC and firmware version in TXT records). This app browses that service with
 config, actions) go through same-origin proxy endpoints (`/api/proxy/*`) on this server,
 which forwards to each controller's LAN IP. This keeps everything on one origin, so the UI
 works correctly behind a reverse proxy (e.g. Nginx Proxy Manager) or when accessed
-remotely, with no CORS/mixed-content/subnet-reachability issues. IPs are restricted to
-private/loopback/link-local to prevent SSRF.
+remotely, with no CORS/mixed-content/subnet-reachability issues. The proxy only
+dials a literal private, loopback, or link-local address, does not follow
+redirects, and rejects cloud metadata addresses.
 
 ## Run it
 

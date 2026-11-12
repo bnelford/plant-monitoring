@@ -384,10 +384,14 @@ void loadSettings() {
   if (settings.wateringDuration >= 1000 && settings.wateringDuration <= 30000) {
     wateringDuration = settings.wateringDuration;
   }
-  if (strlen(settings.plantName) > 0 && strlen(settings.plantName) <= 20) {
+  // Force a terminator before any C-string read. Uninitialized EEPROM is 0xFF
+  // with no NUL, and strlen() would walk off the struct.
+  settings.plantName[sizeof(settings.plantName) - 1] = '\0';
+  settings.hostname[sizeof(settings.hostname) - 1] = '\0';
+  if (eepromTextOk(settings.plantName)) {
     plantName = String(settings.plantName);
   }
-  if (strlen(settings.hostname) > 0 && strlen(settings.hostname) <= 20) {
+  if (eepromTextOk(settings.hostname)) {
     hostname = String(settings.hostname);
   }
   // Load pumpEnabled from EEPROM (will be false by default if struct is uninitialized)
@@ -469,7 +473,7 @@ void handleMetrics() {
   String otaHostname = (hostname.length() > 0 ? hostname : plantName) + "-" + macSuffix;
   String response = "";
   // Metadata as comments (not scraped by Prometheus)
-  response += "# Plant Name: " + plantName + "\n";
+  response += "# Plant Name: " + metricsPlain(plantName) + "\n";
   response += "# IP Address: " + WiFi.localIP().toString() + "\n";
   response += "# OTA Hostname: " + otaHostname + "\n";
   response += "# HELP soil_moisture_percentage Soil moisture level in percent\n";
@@ -909,6 +913,81 @@ void handleApiOptions() {
   server.send(204, "text/plain", "");
 }
 
+// EEPROM text is accepted only when it is NUL-terminated inside the field and
+// contains no control bytes or 0xFF (blank flash). UTF-8 above 0x7F is kept.
+bool eepromTextOk(const char *s) {
+  if (s == nullptr || s[0] == '\0') return false;
+  for (const char *p = s; *p; p++) {
+    unsigned char c = (unsigned char)*p;
+    if (c < 0x20 || c == 0x7f || c == 0xff) return false;
+  }
+  return true;
+}
+
+bool hasControlChar(const String &in) {
+  for (unsigned int i = 0; i < in.length(); i++) {
+    unsigned char c = (unsigned char)in.charAt(i);
+    if (c < 0x20 || c == 0x7f) return true;
+  }
+  return false;
+}
+
+// Escape a value for a JSON string. Names are echoed into every API response.
+String jsonEscape(const String &in) {
+  String out;
+  out.reserve(in.length() + 4);
+  for (unsigned int i = 0; i < in.length(); i++) {
+    unsigned char c = (unsigned char)in.charAt(i);
+    switch (c) {
+      case '\"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\b': out += "\\b"; break;
+      case '\f': out += "\\f"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          const char *hex = "0123456789abcdef";
+          out += "\\u00";
+          out += hex[c >> 4];
+          out += hex[c & 0x0f];
+        } else {
+          out += (char)c;
+        }
+    }
+  }
+  return out;
+}
+
+// Prometheus comments are not samples, but a raw newline would start one.
+String metricsPlain(const String &in) {
+  String out;
+  out.reserve(in.length());
+  for (unsigned int i = 0; i < in.length(); i++) {
+    unsigned char c = (unsigned char)in.charAt(i);
+    if (c < 0x20 || c == 0x7f) out += ' ';
+    else out += (char)c;
+  }
+  return out;
+}
+
+// True only when `key` is present as a JSON object key, not merely as text
+// inside some other value (which used to clear hostname).
+bool jsonHasKey(const String &body, const String &key) {
+  String pat = "\"" + key + "\"";
+  int from = 0;
+  while (from < (int)body.length()) {
+    int i = body.indexOf(pat, from);
+    if (i < 0) return false;
+    int j = i + pat.length();
+    while (j < (int)body.length() && (body[j] == ' ' || body[j] == '\t' || body[j] == '\r' || body[j] == '\n')) j++;
+    if (j < (int)body.length() && body[j] == ':') return true;
+    from = i + pat.length();
+  }
+  return false;
+}
+
 // Extract a value for `key` from a flat JSON object (strings or numbers, no nesting).
 String jsonArg(String body, String key) {
   int i = body.indexOf("\"" + key + "\"");
@@ -928,7 +1007,7 @@ String jsonArg(String body, String key) {
 }
 
 void handleRoot() {
-  String json = "{\"name\":\"" + String(plantName) + "\",\"version\":\"5.0\",\"mdns\":\"_plantmon._tcp.local\",\"endpoints\":[\"/metrics\",\"/api/status\",\"/api/config\",\"/api/action\"]}";
+  String json = "{\"name\":\"" + jsonEscape(plantName) + "\",\"version\":\"5.0\",\"mdns\":\"_plantmon._tcp.local\",\"endpoints\":[\"/metrics\",\"/api/status\",\"/api/config\",\"/api/action\"]}";
   apiRespond(200, json);
 }
 
@@ -936,8 +1015,8 @@ void handleApiStatus() {
   int moisture = readMoisture();
   int ledState = getLedState(moisture);
   String json = "{";
-  json += "\"plantName\":\"" + String(plantName) + "\",";
-  json += "\"hostname\":\"" + (hostname.length() > 0 ? hostname : plantName) + "\",";
+  json += "\"plantName\":\"" + jsonEscape(plantName) + "\",";
+  json += "\"hostname\":\"" + jsonEscape(hostname.length() > 0 ? hostname : plantName) + "\",";
   json += "\"mac\":\"" + WiFi.macAddress() + "\",";
   json += "\"ip\":\"" + WiFi.localIP().toString() + "\",";
   json += "\"version\":\"5.0\",";
@@ -970,8 +1049,8 @@ void handleApiStatus() {
 
 void handleApiConfigGet() {
   String json = "{";
-  json += "\"plantName\":\"" + String(plantName) + "\",";
-  json += "\"hostname\":\"" + hostname + "\",";
+  json += "\"plantName\":\"" + jsonEscape(plantName) + "\",";
+  json += "\"hostname\":\"" + jsonEscape(hostname) + "\",";
   json += "\"moistureThreshold\":" + String(moistureThreshold) + ",";
   json += "\"wateringDuration\":" + String(wateringDuration) + ",";
   json += "\"dryValue\":" + String(dryValue) + ",";
@@ -993,10 +1072,10 @@ void handleApiConfigPost() {
 
   String plant = jsonArg(body, "plantName");
   if (plant.length() > 0) {
-    if (plant.length() <= 20) { plantName = plant; updated = true; }
+    if (plant.length() <= 20 && !hasControlChar(plant)) { plantName = plant; updated = true; }
     else msg += "Invalid plantName; ";
   }
-  if (body.indexOf("hostname") >= 0) {
+  if (jsonHasKey(body, "hostname")) {
     String hn = jsonArg(body, "hostname");
     if (hn.length() <= 20 && hn.indexOf(" ") < 0) {
       bool valid = (hn.length() == 0);
@@ -1064,7 +1143,7 @@ void handleApiConfigPost() {
   }
   if (msg.length() == 0) msg = "ok";
   apiRespond(updated ? 200 : 400,
-             "{\"updated\":" + String(updated ? 1 : 0) + ",\"message\":\"" + msg + "\"}");
+             "{\"updated\":" + String(updated ? 1 : 0) + ",\"message\":\"" + jsonEscape(msg) + "\"}");
 }
 
 void handleApiAction() {
@@ -1124,7 +1203,7 @@ void handleApiAction() {
     msg = "Unknown action";
     code = 400;
   }
-  apiRespond(code, "{\"action\":\"" + action + "\",\"message\":\"" + msg + "\"}");
+  apiRespond(code, "{\"action\":\"" + jsonEscape(action) + "\",\"message\":\"" + jsonEscape(msg) + "\"}");
 }
 
 // Advertise a DNS-SD service so the admin UI can discover all controllers on the LAN.

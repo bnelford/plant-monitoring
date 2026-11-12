@@ -7,6 +7,9 @@ import time
 from zeroconf import Zeroconf, ServiceBrowser, ServiceListener
 
 app = Flask(__name__, static_folder="static")
+# Config posts are tiny JSON objects. Reject larger bodies before they are proxied
+# to a memory-constrained controller.
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 
 SERVICE_TYPE = "_plantmon._tcp.local."
 STALE_SECONDS = 300
@@ -154,21 +157,67 @@ def _targets_writer():
 # The browser must NOT talk to controllers directly: their private LAN IPs are
 # unreachable (or mixed-content-blocked) when the UI is served through a reverse
 # proxy / remotely. Instead the frontend calls these same-origin endpoints and the
-# Flask server (which is on the controllers' subnet) forwards to them. IPs are
-# restricted to private/loopback/link-local to avoid SSRF.
+# Flask server (which is on the controllers' subnet) forwards to them.
+# Targets must be a literal private, loopback, or link-local address. Redirects
+# are not followed (they would bypass that check), environment proxies are
+# ignored, and well-known cloud metadata addresses are rejected.
 import ipaddress
 import urllib.request
 import urllib.error
 
+_MAX_PROXY_BODY = 8192
+_MAX_PROXY_RESPONSE = 65536
+# Link-local / ULA addresses that are cloud instance metadata, not plants.
+_METADATA_IPS = frozenset({
+    ipaddress.ip_address("169.254.169.254"),
+    ipaddress.ip_address("169.254.169.253"),
+    ipaddress.ip_address("169.254.170.2"),
+    ipaddress.ip_address("fd00:ec2::254"),
+})
 
-def _proxy_fetch(ip, port, path, method="GET", body=None):
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirect blocked", headers, fp)
+
+
+_PROXY_OPENER = urllib.request.build_opener(
+    urllib.request.ProxyHandler({}),
+    _NoRedirect,
+)
+
+
+def _normalize_ip(ip):
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        return addr.ipv4_mapped
+    return addr
+
+
+def _ip_allowed(addr):
+    if addr in _METADATA_IPS or addr.is_unspecified or addr.is_multicast:
+        return False
+    # ::1 is both loopback and "reserved" on this Python; keep loopback.
+    if addr.is_reserved and not addr.is_loopback:
+        return False
+    return bool(addr.is_private or addr.is_loopback or addr.is_link_local)
+
+
+def _proxy_fetch(ip, port, path, method="GET", body=None):
+    addr = _normalize_ip(ip)
+    if addr is None:
         return 400, '{"error":"invalid ip"}'
-    if not (addr.is_private or addr.is_loopback or addr.is_link_local):
+    if not _ip_allowed(addr):
         return 403, '{"error":"ip not allowed"}'
-    url = f"http://{ip}:{port}{path}"
+    if not isinstance(port, int) or port < 1 or port > 65535:
+        return 400, '{"error":"invalid port"}'
+    if isinstance(body, str) and len(body) > _MAX_PROXY_BODY:
+        return 413, '{"error":"body too large"}'
+    host = f"[{addr.compressed}]" if isinstance(addr, ipaddress.IPv6Address) else addr.compressed
+    url = f"http://{host}:{port}{path}"
     data = body.encode("utf-8") if isinstance(body, str) else body
     req = urllib.request.Request(url, data=data, method=method)
     if method == "POST":
@@ -178,10 +227,16 @@ def _proxy_fetch(ip, port, path, method="GET", body=None):
     # ESP8266 WebServer hangs on HTTP/1.1 keep-alive; force close.
     req.add_header("Connection", "close")
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status, resp.read().decode("utf-8", "replace")
+        with _PROXY_OPENER.open(req, timeout=10) as resp:
+            raw = resp.read(_MAX_PROXY_RESPONSE + 1)
+            if len(raw) > _MAX_PROXY_RESPONSE:
+                return 502, '{"error":"upstream response too large"}'
+            return resp.status, raw.decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        return e.code, e.read().decode("utf-8", "replace")
+        raw = e.read(_MAX_PROXY_RESPONSE + 1)
+        if len(raw) > _MAX_PROXY_RESPONSE:
+            return 502, '{"error":"upstream response too large"}'
+        return e.code, raw.decode("utf-8", "replace")
     except Exception as e:
         return 502, json.dumps({"error": str(e)})
 
@@ -195,6 +250,16 @@ def _proxy_args():
     return ip, port
 
 
+@app.after_request
+def _security_headers(resp):
+    # The dashboard is same-origin and is not meant to be framed. nosniff keeps
+    # a proxied controller body from being reinterpreted as HTML.
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
+
+
 @app.route("/api/proxy/status")
 def proxy_status():
     ip, port = _proxy_args()
@@ -204,34 +269,26 @@ def proxy_status():
     return payload, code, {"Content-Type": "application/json"}
 
 
-@app.route("/api/proxy/action", methods=["POST", "OPTIONS"])
+@app.route("/api/proxy/action", methods=["POST"])
 def proxy_action():
-    if request.method == "OPTIONS":
-        return "", 204, {
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Methods": "POST, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type",
-        }
     ip, port = _proxy_args()
     if not ip or not port:
         return jsonify(error="missing ip/port"), 400
     body = request.get_data(as_text=True)
+    if len(body) > _MAX_PROXY_BODY:
+        return jsonify(error="body too large"), 413
     code, payload = _proxy_fetch(ip, port, "/api/action", "POST", body)
     return payload, code, {"Content-Type": "application/json"}
 
 
-@app.route("/api/proxy/config", methods=["POST", "OPTIONS"])
+@app.route("/api/proxy/config", methods=["POST"])
 def proxy_config():
-    if request.method == "OPTIONS":
-        return "", 204, {
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Methods": "POST, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type",
-        }
     ip, port = _proxy_args()
     if not ip or not port:
         return jsonify(error="missing ip/port"), 400
     body = request.get_data(as_text=True)
+    if len(body) > _MAX_PROXY_BODY:
+        return jsonify(error="body too large"), 413
     code, payload = _proxy_fetch(ip, port, "/api/config", "POST", body)
     return payload, code, {"Content-Type": "application/json"}
 
