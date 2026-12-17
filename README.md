@@ -16,6 +16,16 @@ soil-moisture sensor, drives a relay + pump to water automatically, exposes
 real-time moisture on an **on-board 3-LED status indicator** (red / yellow /
 green) so you can check a plant at a glance without opening Grafana.
 
+## Quick start
+
+| I want to… | Do this |
+|---|---|
+| See the admin UI without hardware | Open the [live demo](https://bnelford.github.io/plant-monitoring/), or run `DEMO=1 python3 app.py` in `admin-ui/` |
+| Build and flash a controller | Wire it up ([Wiring](#wiring)), copy `secrets.h.example` → `secrets.h`, then `pio run -t upload` ([Flashing](#flashing)) |
+| Manage every controller on the LAN | `docker compose up -d` in `admin-ui/` on a Linux host ([admin-ui/README.md](admin-ui/README.md)) |
+| Use the iOS app | Copy `mobile/Config/Local.xcconfig.example` → `Local.xcconfig` with your Team ID, then open `mobile/PlantMonitor.xcodeproj` |
+| Graph history | Scrape `/metrics` with Prometheus; a Grafana dashboard is in [`grafana/`](grafana/) |
+
 ## Features
 
 - **Soil moisture monitoring** via analog sensor (A0), mapped to 0–100%.
@@ -48,6 +58,10 @@ green) so you can check a plant at a glance without opening Grafana.
 - **Native iOS app (v6.0)** — `mobile/` is a SwiftUI app that discovers controllers on
   the LAN via Bonjour (`_plantmon._tcp`) and talks to their JSON API directly for live
   status, configuration, and pump/LED actions.
+- **Plant food tracking** — record feedings from the admin UI or iOS app; each plant
+  has its own feeding interval and shows when it is next due or overdue.
+- **Grafana dashboard** — provisioned dashboard in `grafana/` with fleet, moisture,
+  pump and health panels.
 
 ## Versions
 
@@ -57,6 +71,7 @@ green) so you can check a plant at a glance without opening Grafana.
 | [`test1`](../../releases/tag/test1) | Experimental branch (removed pump cooldown). |
 | [`v3`](../../releases/tag/v3) | Added OTA flashing + EEPROM settings + custom hostname. |
 | [`v3.1`](../../releases/tag/v3.1) | Pump safety watchdog, enable/disable toggle, redesigned UI. |
+| [`v4.0`](../../releases/tag/v4.0) | On-board 3-LED status indicator (red / yellow / green). |
 | [`v4.1`](../../releases/tag/v4.1) | Expanded 6-state LED (solid over/under, 1 Hz under-blink, 2 Hz fault), Wi-Fi auto-reconnect, EEPROM calibration, animated admin LED. |
 | [`v4.2`](../../releases/tag/v4.2) | Sensor wiring self-test (open/short → suppress auto-water + fault LED), `sensor_raw`/`sensor_fault` metrics, admin Sensor Diagnostics + Test LEDs, full MAC on admin, hostname tooltip. |
 | [`v5.0`](../../releases/tag/v5.0) | Controllers now serve only `/metrics` + a JSON API; HTML admin removed. mDNS advertising (`_plantmon._tcp.local`) + CORS for direct browser access. Separate Docker admin UI (Flask + zeroconf) discovers and manages all controllers (multi-arch). |
@@ -150,10 +165,11 @@ ADC, which `map()` clamps to **0% (bone dry)**, so the device would happily over
 - **Open / short detection** — `raw ≤ 5` (shorted to ground) or `raw ≥ 1018`
   (disconnected) is flagged as `sensorFault`. While set, **automatic watering is
   suppressed** and the status LED shows the fault pattern (yellow+red, 2 Hz).
-- **Calibration check** — if the raw reading falls outside `[wetValue, dryValue]` the
-  admin shows an *"Out of calibration — recalibrate"* warning.
-- **Sensor Diagnostics** (in the admin UI) shows the raw ADC value, dry/wet calibration,
-  and a wiring verdict (OK / OPEN / SHORT / out-of-calibration).
+- **Fault reason** — `/api/status` reports *why* (`OPEN …` or `SHORT …`) in
+  `sensorFaultReason`, shown in the admin UI and iOS app.
+- **Stability check** — the last 5 raw readings are reported as `rawMin` / `rawMax` /
+  `rawSpread`; the admin UI's **Diagnostics** panel shows them, and the iOS app warns
+  when the spread suggests a flaky connection.
 - **Test LEDs** button (in the admin UI) cycles Red → Yellow → Green so you can confirm
   each LED and its GPIO wiring at a glance.
 - **Metrics**: `sensor_raw` (gauge, 0–1023) and `sensor_fault` (gauge, 0/1) for
@@ -184,27 +200,32 @@ endpoint and a small JSON API — it no longer hosts an HTML admin page.
 - **`/api/status`** (GET) — current status as JSON.
 - **`/api/config`** (GET/POST) — read or update settings (JSON body).
 - **`/api/action`** (POST) — `triggerPump`, `togglePumpEnable`, `toggleLedEnable`,
-  `resetCounter`, `testLeds`, sent as JSON `{ "action": "..." }`.
+  `testLeds`, `markFood`, sent as JSON `{ "action": "..." }`.
 - **`/`** — tiny JSON info + endpoint list.
 
-All responses include CORS headers, so a browser can call each controller directly
-from the admin UI.
+All responses include CORS headers, so the iOS app (or any client on the LAN) can call
+a controller directly.
 
-### v5 Architecture
+### Architecture
 
 ```
-┌──────────────┐   mDNS (_plantmon._tcp)    ┌────────────────────────┐
-│ Controllers  │ ─── advertise service ───▶ │  Docker admin UI        │
-│ (ESP8266)    │                            │  (Flask + zeroconf)     │
-│  /metrics    │ ◀── JSON API (CORS) ──────│  - discovers all devices │
-│  /api/*      │ ─── JSON API ────────────▶ │  - multi-device dashboard│
-└──────────────┘                            └────────────────────────┘
+┌──────────────┐  mDNS (_plantmon._tcp)   ┌──────────────────────┐        ┌─────────┐
+│ Controllers  │ ── advertise service ──▶ │ Docker admin UI      │ ◀───── │ Browser │
+│ (ESP8266)    │                          │ (Flask + zeroconf)   │  HTTP  └─────────┘
+│  /metrics    │ ◀── /api/* (proxied) ─── │ - discovers devices  │
+│  /api/*      │                          │ - proxies API calls  │
+└──────┬───────┘                          └──────────────────────┘
+       │ Bonjour + /api/* direct
+       ▼
+  iOS app (mobile/)
 ```
 
 - Controllers are headless: they expose data/control via the API and advertise
   themselves on the LAN with mDNS so they need **zero pre-configured IPs**.
 - The admin UI runs in a container (`admin-ui/`) on any x86/ARM machine on the same
-  network, discovers every controller automatically, and talks to each one directly.
+  network and discovers every controller automatically. The browser only talks to
+  the admin server, which proxies controller calls (restricted to private LAN
+  addresses), so the UI also works behind a reverse proxy.
 - Build/run instructions: see [`admin-ui/README.md`](admin-ui/README.md). The container
   listens on `PORT` (default 8080; the compose file uses `8088`).
 
@@ -281,7 +302,13 @@ subsequent uploads can be pushed over Wi-Fi to the device's OTA hostname
   supply and share only the GND so the control signal has a reference.
 - Moisture sensor VCC can be 3.3V (recommended) to stay within ADC range.
 
+## Contributing
+
+Issues and pull requests are welcome. CI builds the firmware, the admin UI image and
+the iOS app on every pull request; please make sure it passes. There are no automated
+tests yet. Firmware changes should at least compile with `pio run`.
+
 ---
 
-A standalone, styled version of this diagram is also available in
+A standalone, styled version of the wiring diagram is also available in
 [`wiring.html`](wiring.html).
