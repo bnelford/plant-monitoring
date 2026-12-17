@@ -72,6 +72,9 @@ String safetyErrorMessage = ""; // Details about the safety error
 // (don't water based on a lie) and show the fault LED.
 bool sensorFault = false;
 int lastSensorRaw = 0; // most recent raw ADC reading (exposed for diagnostics)
+String sensorFaultReason = ""; // human-readable fault reason
+int rawHistory[5] = {0,0,0,0,0}; // last 5 raw readings for stability check
+int rawHistoryIdx = 0;
 
 // v5: forward declarations for the JSON API + mDNS discovery
 void setupMDNS();
@@ -284,8 +287,21 @@ void loop() {
 int readMoisture() {
   int sensorValue = analogRead(moisturePin);
   lastSensorRaw = sensorValue;
+  rawHistory[rawHistoryIdx] = sensorValue;
+  rawHistoryIdx = (rawHistoryIdx + 1) % 5;
+
   // Wiring self-test: open (≈1023) or short (≈0) are impossible in normal soil.
-  sensorFault = (sensorValue <= 5 || sensorValue >= 1018);
+  if (sensorValue <= 5) {
+    sensorFault = true;
+    sensorFaultReason = "SHORT (raw=" + String(sensorValue) + " ≤ 5) — check wiring, possible short to GND";
+  } else if (sensorValue >= 1018) {
+    sensorFault = true;
+    sensorFaultReason = "OPEN (raw=" + String(sensorValue) + " ≥ 1018) — sensor disconnected or broken wire";
+  } else {
+    sensorFault = false;
+    sensorFaultReason = "";
+  }
+
   int moisturePercentage = map(sensorValue, dryValue, wetValue, 0, 100); // dry=dryValue, wet=wetValue
   return constrain(moisturePercentage, 0, 100);
 }
@@ -946,6 +962,20 @@ void handleApiStatus() {
   json += "\"moisture\":" + String(moisture) + ",";
   json += "\"raw\":" + String(lastSensorRaw) + ",";
   json += "\"sensorFault\":" + String(sensorFault ? 1 : 0) + ",";
+  json += "\"sensorFaultReason\":\"" + sensorFaultReason + "\",";
+
+  // Raw history min/max for stability check
+  int rawMin = rawHistory[0], rawMax = rawHistory[0], rawSum = 0, rawCount = 0;
+  for (int i = 0; i < 5; i++) {
+    if (rawHistory[i] == 0 && i > 0) continue; // skip unfilled slots
+    if (rawHistory[i] < rawMin) rawMin = rawHistory[i];
+    if (rawHistory[i] > rawMax) rawMax = rawHistory[i];
+    rawSum += rawHistory[i];
+    rawCount++;
+  }
+  json += "\"rawMin\":" + String(rawMin) + ",";
+  json += "\"rawMax\":" + String(rawMax) + ",";
+  json += "\"rawSpread\":" + String(rawMax - rawMin) + ",";
   json += "\"threshold\":" + String(moistureThreshold) + ",";
   json += "\"targetTolerance\":" + String(targetTolerance) + ",";
   json += "\"ledBandWidth\":" + String(ledBandWidth) + ",";

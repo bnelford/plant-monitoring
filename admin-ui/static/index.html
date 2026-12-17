@@ -112,6 +112,8 @@ const LED_LABEL = {
 };
 const DISCOVER_MS = 5000, STATUS_MS = 5000;
 const devices = {}; // name -> {meta, data, error}
+let pollTimer = null;
+let settingsOpen = false;
 
 function health(d){
   if(d.error) return {t:"Offline", c:"off"};
@@ -129,37 +131,65 @@ function health(d){
   }
 }
 
+function startPolling(){
+  if(pollTimer) return;
+  pollTimer = setInterval(pollStatus, STATUS_MS);
+}
+function stopPolling(){
+  if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+}
+function checkSettingsOpen(){
+  const wasOpen = settingsOpen;
+  settingsOpen = !!document.querySelector('details[open]');
+  if(wasOpen && !settingsOpen) pollStatus(); // refresh when closing settings
+  if(!wasOpen && settingsOpen) stopPolling();
+  if(!settingsOpen) startPolling();
+}
+
 async function discover(){
   try{
-    const list = await (await fetch('/api/discover')).json();
+    const resp = await fetch('/api/discover');
+    const list = await resp.json();
+    console.log('[discover]', list.length, 'devices', list.map(d => d.txt?.name || d.name));
     list.forEach(d => {
+      // Dedupe by IP: if another device has the same IP, remove the old one
+      for(const key in devices){
+        if(key !== d.name && devices[key].meta.ip === d.ip){
+          delete devices[key];
+          break;
+        }
+      }
       if(!devices[d.name]) devices[d.name] = {meta:d, data:null, error:null};
       else devices[d.name].meta = d;
     });
-  }catch(e){ toast('Discovery error: '+e, 'err'); render(); }
+  }catch(e){ console.error('[discover] error:', e); toast('Discovery error: '+e, 'err'); }
+  render();
 }
 function px(p, d){
   return '/api/proxy/' + p + '?ip=' + encodeURIComponent(d.meta.ip) + '&port=' + encodeURIComponent(d.meta.port || 80);
 }
 async function pollStatus(){
+  const names = Object.keys(devices);
+  if(names.length === 0) return;
+  console.log('[poll] fetching status for', names.length, 'devices');
   for(const name in devices){
     const d = devices[name]; if(!d.meta.ip) continue;
     try{
       d.data = await (await fetch(px('status', d), {headers:{'Accept':'application/json'}})).json();
       d.error = null;
       d.lastPoll = Date.now();
-    }catch(e){ d.error = String(e); }
+    }catch(e){ console.error('[poll]', name, 'error:', e); d.error = String(e); }
   }
   render();
 }
 
 function severity(d){
-  if(d.error) return 5;                       // offline last
+  if(d.error) return 5;
   const s = d.data; if(!s || s.moisture===undefined) return 4;
-  if(s.sensorFault || s.ledState===6) return 0; // critical fault
-  if(s.ledState===5 || s.ledState===3) return 1; // needs water / over-watered
-  if(s.ledState===4 || s.ledState===2) return 2; // mild
-  return 3;                                     // OK
+  if(s.sensorFault || s.ledState===6) return 0;
+  if(s.ledState===5 || s.ledState===3) return 1;
+  if(s.ledState===4 || s.ledState===2) return 2;
+  return 3;
 }
 function ago(ts){
   if(!ts) return '—';
@@ -185,31 +215,14 @@ function foodAgo(ts, interval){
   if(days === 1) return 'Yesterday';
   return days + ' days ago';
 }
-function saveFormValues(){
-  const vals = {};
-  document.querySelectorAll('.cfg input').forEach(el => {
-    if(el.id) vals[el.id] = el.value;
-  });
-  return vals;
-}
-function restoreFormValues(vals){
-  if(!vals) return;
-  document.querySelectorAll('.cfg input').forEach(el => {
-    if(el.id && vals[el.id] !== undefined) el.value = vals[el.id];
-  });
-}
+
 function render(){
-  const saved = saveFormValues();
+  // If settings panel is open, don't touch the DOM at all
+  if(settingsOpen){ console.log('[render] skipped — settings open'); return; }
   const names = Object.keys(devices);
+  console.log('[render]', names.length, 'devices');
   updateSummary(names);
   const grid = document.getElementById('grid');
-  // Preserve cards with open settings panels
-  const preserved = new Map();
-  grid.querySelectorAll('.card').forEach(card => {
-    if(card.querySelector('details[open]')) {
-      preserved.set(card.dataset.name, card);
-    }
-  });
   grid.innerHTML = '';
   if(names.length === 0){
     grid.innerHTML = `<div class="empty">
@@ -220,16 +233,8 @@ function render(){
     </div>`;
     return;
   }
-  // faults first, then by name
   names.sort((a,b)=>{ const sa=severity(devices[a]), sb=severity(devices[b]); return sa!==sb ? sa-sb : a.localeCompare(b); });
-  names.forEach(n => {
-    if(preserved.has(n)) {
-      grid.appendChild(preserved.get(n));
-    } else {
-      grid.appendChild(card(devices[n]));
-    }
-  });
-  restoreFormValues(saved);
+  names.forEach(n => grid.appendChild(card(devices[n])));
 }
 
 function updateSummary(names){
@@ -300,6 +305,15 @@ function card(d){
     html += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
     html += `<div class="row"><span>Last Fed</span><span>${foodAgo(data.lastFoodDate, data.foodInterval)}</span></div>`;
     html += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
+    if(data.sensorFault || data.rawSpread !== undefined) {
+      html += `<details style="margin-top:8px"><summary style="font-size:11px;color:var(--muted)">Diagnostics</summary><div style="font-size:12px;margin-top:6px">`;
+      html += `<div class="row"><span>Raw ADC</span><span>${data.raw} (range ${data.rawMin}–${data.rawMax}, spread ${data.rawSpread})</span></div>`;
+      html += `<div class="row"><span>Calibration range</span><span>wet=${data.wetValue} → dry=${data.dryValue}</span></div>`;
+      if(data.sensorFault) {
+        html += `<div class="row" style="border-bottom:none"><span>Fault</span><span style="color:var(--red)">${data.sensorFaultReason || 'Sensor fault'}</span></div>`;
+      }
+      html += `</div></details>`;
+    }
   } else {
     html += `<div class="row"><span>Status</span><span class="badge warn">Loading…</span></div>`;
   }
@@ -312,7 +326,7 @@ function card(d){
     <button class="info" onclick="act('${esc(m.name)}','markFood',this)">🌿 Mark as Fed</button>
   </div>`;
 
-  html += `<details><summary>Settings</summary><div class="cfg">
+  html += `<details ontoggle="checkSettingsOpen()"><summary>Settings</summary><div class="cfg">
     <label>Plant Name</label><input id="${m.name}-plantName" value="${attr(data.plantName||name)}">
     <label>Hostname (optional, blank = plant name)</label><input id="${m.name}-hostname" value="${attr(data.hostname||'')}">
     <div class="grid2">
@@ -366,6 +380,13 @@ async function saveCfg(name){
 function addManual(){
   const ip = document.getElementById('manualIp').value.trim();
   if(!ip) return;
+  // Dedupe by IP
+  for(const key in devices){
+    if(key !== ip && devices[key].meta.ip === ip){
+      delete devices[key];
+      break;
+    }
+  }
   devices[ip] = {meta:{name:ip, ip:ip, host:'http://'+ip, port:80, txt:{name:ip}}, data:null, error:null};
   document.getElementById('manualIp').value='';
   pollStatus();
@@ -402,10 +423,9 @@ function toast(msg, kind){
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function attr(s){ return esc(s); }
 
-render();          // show the "waiting" screen immediately on load
+render();
 discover();
-setInterval(discover, DISCOVER_MS);
-setInterval(pollStatus, STATUS_MS);
+startPolling();
 </script>
 </body>
 </html>

@@ -38,6 +38,10 @@ struct ControllerStatus: Codable, Equatable {
     let ledBandWidth: Double?
     let lastFoodDate: Double?
     let foodInterval: Double?
+    let sensorFaultReason: String?
+    let rawMin: Int?
+    let rawMax: Int?
+    let rawSpread: Int?
 }
 
 /// Mirrors the firmware's GET/POST /api/config JSON.
@@ -118,6 +122,10 @@ extension ControllerStatus {
         self.ledBandWidth = json.double(["ledBandWidth", "led_band_width", "bandwidth"])
         self.lastFoodDate = json.double(["lastFoodDate", "last_food_date"])
         self.foodInterval = json.double(["foodInterval", "food_interval"])
+        self.sensorFaultReason = json.string(["sensorFaultReason", "sensor_fault_reason"])
+        self.rawMin = json.int(["rawMin", "raw_min"])
+        self.rawMax = json.int(["rawMax", "raw_max"])
+        self.rawSpread = json.int(["rawSpread", "raw_spread"])
     }
 }
 

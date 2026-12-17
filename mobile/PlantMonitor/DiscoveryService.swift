@@ -29,6 +29,10 @@ final class DiscoveryService: NSObject, ObservableObject {
 
     private func upsert(_ c: PlantController) {
         DispatchQueue.main.async {
+            // Dedupe by IP: if another controller has the same IP, remove it
+            if let i = self.controllers.firstIndex(where: { $0.ip == c.ip && $0.id != c.id }) {
+                self.controllers.remove(at: i)
+            }
             if let i = self.controllers.firstIndex(where: { $0.id == c.id }) {
                 self.controllers[i] = c
             } else {

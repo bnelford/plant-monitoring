@@ -30,13 +30,19 @@ app.register_blueprint(swaggerui_blueprint, url_prefix=SWAGGER_URL)
 # Registry of discovered controllers, keyed by mDNS service name.
 devices = {}
 registry_lock = threading.Lock()
+_last_discovery_time = time.time()
+_browser_lock = threading.Lock()
 
 
 class Listener(ServiceListener):
     def add_service(self, zc, type_, name):
+        global _last_discovery_time
+        _last_discovery_time = time.time()
         self._register(zc, type_, name)
 
     def update_service(self, zc, type_, name):
+        global _last_discovery_time
+        _last_discovery_time = time.time()
         self._register(zc, type_, name)
 
     def remove_service(self, zc, type_, name):
@@ -67,10 +73,36 @@ class Listener(ServiceListener):
             }
 
 
-zeroconf = Zeroconf()
-# Keep a reference: an unreferenced ServiceBrowser can be garbage-collected, which
-# silently stops discovery (controllers then never appear in /api/discover).
-service_browser = ServiceBrowser(zeroconf, SERVICE_TYPE, Listener())
+_zeroconf = Zeroconf()
+_service_browser = None
+
+
+def _start_browser():
+    global _service_browser
+    with _browser_lock:
+        _service_browser = ServiceBrowser(_zeroconf, SERVICE_TYPE, Listener())
+        print("[mDNS] ServiceBrowser started", flush=True)
+
+
+def _watchdog():
+    """Restart the ServiceBrowser if no callbacks arrive for 60 seconds."""
+    while True:
+        time.sleep(30)
+        elapsed = time.time() - _last_discovery_time
+        if elapsed > 60:
+            print(f"[mDNS] No callbacks for {elapsed:.0f}s — restarting browser", flush=True)
+            try:
+                with _browser_lock:
+                    old = _service_browser
+                if old:
+                    old.cancel()
+            except Exception:
+                pass
+            _start_browser()
+
+
+_start_browser()
+threading.Thread(target=_watchdog, daemon=True).start()
 
 
 @app.route("/")

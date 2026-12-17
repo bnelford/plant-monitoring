@@ -37,6 +37,21 @@ struct ControllerDetailView: View {
                         .foregroundStyle(foodColor(s.lastFoodDate, interval: foodIntervalVal))
                     if s.sensorFault == true {
                         Label("SENSOR FAULT", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                        if let reason = s.sensorFaultReason, !reason.isEmpty {
+                            Text(reason).font(.caption).foregroundStyle(.red)
+                        }
+                        HStack(spacing: 12) {
+                            if let rawMin = s.rawMin, let rawMax = s.rawMax {
+                                Label("Raw range: \(rawMin)–\(rawMax)", systemImage: "waveform.path")
+                            }
+                            if let spread = s.rawSpread {
+                                Label("Spread: \(spread)", systemImage: "arrow.left.arrow.right")
+                            }
+                        }.font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let spread = s.rawSpread, spread > 50, s.sensorFault != true {
+                        Label("Raw ADC unstable (spread \(spread))", systemImage: "exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(.yellow)
                     }
                 } else {
                     ProgressView("Loading…")
