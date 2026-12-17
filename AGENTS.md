@@ -12,7 +12,7 @@ build-and-deploy.sh     Build + OTA flash all controllers
 
 admin-ui/               Docker admin UI (Flask + zeroconf)
   app.py                Flask app, mDNS discovery, proxy routes
-  demo.py               Simulated controllers for DEMO=1 (screenshots, no hardware)
+  static/demo.js        Simulated controllers for DEMO=1 and the Pages demo
   static/index.html     SPA frontend (vanilla JS, no build step)
   Dockerfile            python:3.12-slim
   docker-compose.yml    host networking, port 8088

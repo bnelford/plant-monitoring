@@ -13,10 +13,9 @@ app.config["MAX_CONTENT_LENGTH"] = 16 * 1024
 
 SERVICE_TYPE = "_plantmon._tcp.local."
 STALE_SECONDS = 300
-# DEMO=1 serves simulated controllers (see demo.py) instead of browsing mDNS.
+# DEMO=1 skips mDNS and loads static/demo.js, which simulates controllers in the
+# browser (the same script powers the GitHub Pages demo).
 DEMO = os.environ.get("DEMO") == "1"
-if DEMO:
-    import demo
 
 # --- OpenAPI / Swagger UI (bundled, no CDN) ---
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -115,13 +114,15 @@ if not DEMO:
 
 @app.route("/")
 def index():
+    if DEMO:
+        with open(os.path.join(HERE, "static", "index.html")) as f:
+            page = f.read()
+        return page.replace("<script>", '<script src="static/demo.js"></script>\n<script>', 1)
     return send_from_directory("static", "index.html")
 
 
 @app.route("/api/discover")
 def discover():
-    if DEMO:
-        return jsonify(demo.discovered())
     with registry_lock:
         now = time.time()
         fresh = [d for d in devices.values() if now - d["lastSeen"] < STALE_SECONDS]
@@ -246,8 +247,6 @@ def _ip_allowed(addr):
 
 
 def _proxy_fetch(ip, port, path, method="GET", body=None):
-    if DEMO:
-        return demo.handle(ip, path, method, body)
     addr = _normalize_ip(ip)
     if addr is None:
         return 400, '{"error":"invalid ip"}'

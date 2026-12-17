@@ -7,6 +7,8 @@
 ![PlatformIO](https://img.shields.io/badge/build-PlatformIO-F5822A?logo=platformio&logoColor=white)
 ![iOS](https://img.shields.io/badge/iOS-SwiftUI-0D96F6?logo=swift&logoColor=white)
 
+**[Try the admin UI demo →](https://bnelford.github.io/plant-monitoring/)** (simulated controllers, runs in your browser)
+
 A closed-loop plant monitor built on the **ESP8266 / ESP8266MOD**. It reads a
 soil-moisture sensor, drives a relay + pump to water automatically, exposes
 [Prometheus](https://prometheus.io/) metrics and a web admin UI, supports

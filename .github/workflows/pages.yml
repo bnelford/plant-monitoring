@@ -1,0 +1,43 @@
+name: Pages
+
+# Publishes the admin UI with static/demo.js (simulated controllers) as a
+# static demo site.
+on:
+  push:
+    branches: [main]
+    paths: ["admin-ui/static/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build demo site
+        run: |
+          mkdir -p site/static
+          cp admin-ui/static/demo.js site/static/
+          python3 - <<'PY'
+          page = open("admin-ui/static/index.html").read()
+          assert "<script>" in page
+          page = page.replace("<script>", '<script src="static/demo.js"></script>\n<script>', 1)
+          open("site/index.html", "w").write(page)
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
