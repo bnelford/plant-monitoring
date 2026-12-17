@@ -179,4 +179,4 @@ A generated entry looks like:
 - `openapi.json` — OpenAPI 3.0 spec for both the admin and controller APIs.
 - `Dockerfile` — minimal `python:3.12-slim` image (multi-arch: x86_64, arm64, arm/v7).
 - `docker-compose.yml` — builds and runs with host networking.
-- `requirements.txt` — `flask`, `zeroconf`, `flask-swagger-ui`.
+- `requirements.txt` — pinned `flask`, `zeroconf`, `flask-swagger-ui` and their dependencies.

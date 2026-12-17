@@ -104,7 +104,7 @@ void setup() {
 
   Serial.begin(115200); // Start Serial Monitor at 115200 baud
   delay(100);
-  Serial.println("\n\n=== Plant Monitor v5.0 Starting ===");
+  Serial.println("\n\n=== Plant Monitor v6.1 Starting ===");
   Serial.print("Relay Pin (D0/GPIO16): ");
   Serial.println(digitalRead(relayPin) == HIGH ? "OFF (HIGH)" : "ON (LOW) - WARNING!");
   Serial.print("Pump Enabled (default): ");
@@ -713,7 +713,7 @@ void handleAdminGet_DEPRECATED() {
   html += "</div></form></div>";
 
   // Footer
-  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v5.0</div>";
+  html += "<div class='footer'><a href='/metrics'>View Metrics</a> | Plant Monitor v6.1</div>";
   html += "</div></body></html>";
   server.send(200, "text/html", html);
 }
@@ -1025,7 +1025,7 @@ String jsonArg(String body, String key) {
 }
 
 void handleRoot() {
-  String json = "{\"name\":\"" + jsonEscape(plantName) + "\",\"version\":\"5.0\",\"mdns\":\"_plantmon._tcp.local\",\"endpoints\":[\"/metrics\",\"/api/status\",\"/api/config\",\"/api/action\"]}";
+  String json = "{\"name\":\"" + jsonEscape(plantName) + "\",\"version\":\"6.1\",\"mdns\":\"_plantmon._tcp.local\",\"endpoints\":[\"/metrics\",\"/api/status\",\"/api/config\",\"/api/action\"]}";
   apiRespond(200, json);
 }
 
@@ -1037,7 +1037,7 @@ void handleApiStatus() {
   json += "\"hostname\":\"" + jsonEscape(hostname.length() > 0 ? hostname : plantName) + "\",";
   json += "\"mac\":\"" + WiFi.macAddress() + "\",";
   json += "\"ip\":\"" + WiFi.localIP().toString() + "\",";
-  json += "\"version\":\"5.0\",";
+  json += "\"version\":\"6.1\",";
   json += "\"moisture\":" + String(moisture) + ",";
   json += "\"raw\":" + String(lastSensorRaw) + ",";
   json += "\"sensorFault\":" + String(sensorFault ? 1 : 0) + ",";
@@ -1246,7 +1246,7 @@ void setupMDNS() {
     MDNS.addService("plantmon", "tcp", 80);
     MDNS.addServiceTxt("plantmon", "tcp", "name", plantName.c_str());
     MDNS.addServiceTxt("plantmon", "tcp", "mac", WiFi.macAddress().c_str());
-    MDNS.addServiceTxt("plantmon", "tcp", "version", "5.0");
+    MDNS.addServiceTxt("plantmon", "tcp", "version", "6.1");
     Serial.println("mDNS service advertised: " + base);
   } else {
     Serial.println("mDNS begin failed");

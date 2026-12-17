@@ -24,7 +24,7 @@ def _make(i, name, host, moisture, threshold, extra):
         "hostname": host,
         "mac": mac,
         "ip": "192.168.1.%d" % (50 + i),
-        "version": "5.0",
+        "version": "6.1",
         "moisture": moisture,
         "raw": raw,
         "sensorFault": 0,

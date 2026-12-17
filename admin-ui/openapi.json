@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Plant Monitor API",
-    "version": "5.0",
+    "version": "6.1",
     "description": "APIs for the ESP8266 plant monitors and the discovery/admin proxy.\n\n- **Controller endpoints** are served by each ESP8266 (default port 80). Point the server URL at a controller's IP.\n- **Admin endpoints** (discovery, targets, Swagger) are served by this Flask app.\n- **Proxy endpoints** (`/api/proxy/*`) are same-origin pass-throughs to a controller, so the browser only ever talks to this app \u2014 making the UI safe behind a reverse proxy or for remote access. They take `ip`/`port` query params and reject non-private IPs (SSRF guard)."
   },
   "servers": [

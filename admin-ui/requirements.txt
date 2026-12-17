@@ -9,3 +9,12 @@ flask==3.1.3
 werkzeug==3.1.9
 zeroconf==0.154.0
 flask-swagger-ui==5.34.1
+
+# Transitive dependencies, pinned for reproducible images
+# (resolved for python:3.12-slim from the pins above).
+blinker==1.9.0
+click==8.5.1
+ifaddr==0.2.0
+itsdangerous==2.2.0
+jinja2==3.1.6
+markupsafe==3.0.4
