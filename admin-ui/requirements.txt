@@ -1,3 +1,11 @@
-flask
-zeroconf
-flask-swagger-ui==5.32.14
+# Pinned to releases that include the current security fixes.
+# zeroconf < 0.149.16: LAN mDNS DoS / cache corruption
+#   CVE-2026-47180, CVE-2026-47183, CVE-2026-47184, CVE-2026-48045, CVE-2026-48487
+# flask-swagger-ui 5.32.14 bundles Swagger UI 5.32.14 / DOMPurify ^3.4.13
+#   (GHSA-cg2g-xh64-v4q7 and related DOMPurify fixes are in 3.4.17, bundled by 5.34.1)
+# werkzeug < 3.1.9: GHSA-g6x2-hccm-hh4m (safe_join). Not reachable here
+#   (Linux, fixed filename) but Flask's range still allows the vulnerable releases.
+flask==3.1.3
+werkzeug==3.1.9
+zeroconf==0.154.0
+flask-swagger-ui==5.34.1

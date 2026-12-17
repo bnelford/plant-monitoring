@@ -140,7 +140,7 @@ function stopPolling(){
 }
 function checkSettingsOpen(){
   const wasOpen = settingsOpen;
-  settingsOpen = !!document.querySelector('details[open]');
+  settingsOpen = !!document.querySelector('details.settings[open]');
   if(wasOpen && !settingsOpen) pollStatus(); // refresh when closing settings
   if(!wasOpen && settingsOpen) stopPolling();
   if(!settingsOpen) startPolling();
@@ -267,14 +267,14 @@ function card(d){
   let html = `<span class="pill ${h.c}">${h.t}</span><h2>${esc(name)}</h2>`;
   const stale = d.lastPoll ? (' · updated ' + ago(d.lastPoll)) : '';
   const staleTxt = isStale ? (' · <span class="staletxt">⚠ stale (' + ago(d.lastPoll) + ')</span>') : '';
-  html += `<div class="host">${m.ip||'?'} · MAC ${mac}${data.version ? ' · v'+data.version : ''}${d.error ? ' · offline' : (stale + staleTxt)}</div>`;
+  html += `<div class="host">${esc(m.ip||'?')} · MAC ${esc(mac)}${data.version ? ' · v'+esc(data.version) : ''}${d.error ? ' · offline' : (stale + staleTxt)}</div>`;
 
   if(d.error){
     html += `<div class="row"><span>Status</span><span class="badge err">Unreachable</span></div>`;
   } else if(data.moisture!==undefined){
     const fault = data.sensorFault
       ? `<span class="badge err">SENSOR FAULT</span>` : '';
-    html += `<div class="moist">${data.moisture}% <small>(raw ${data.raw}) ${fault}</small></div>`;
+    html += `<div class="moist">${esc(data.moisture)}% <small>(raw ${esc(data.raw)}) ${fault}</small></div>`;
     const st = LED_LABEL[data.ledState] || {t:'?',c:'off'};
     const blinkCls = data.ledState===4||data.ledState===5 ? ' blink1' : data.ledState===6 ? ' blink2' : '';
     html += `<div class="row"><span>Status LED</span><span><span class="dot ${st.c}${blinkCls}"></span>${st.t}</span></div>`;
@@ -293,8 +293,8 @@ function card(d){
       ];
       const caretPct = Math.max(0, Math.min(100, data.moisture/barMax*100));
       const labels = [
-        {p:pct(0), t:'0'}, {p:pct(th), t:String(th)}, {p:pct(gl), t:String(gl)},
-        {p:pct(gh), t:String(gh)}, {p:pct(oh), t:String(oh)}, {p:100, t:'100'}
+        {p:pct(0), t:'0'}, {p:pct(th), t:esc(th)}, {p:pct(gl), t:esc(gl)},
+        {p:pct(gh), t:esc(gh)}, {p:pct(oh), t:esc(oh)}, {p:100, t:'100'}
       ];
       html += `<div class="moisture-bar-wrap"><div class="moisture-bar">` + segs.map(s =>
         `<div class="seg" style="left:${s.l}%;width:${s.r-s.l}%;background:${s.c}"></div>`
@@ -302,15 +302,15 @@ function card(d){
       `</div><div class="moisture-labels">${labels.map(l => `<span style="left:${l.p}%">${l.t}</span>`).join('')}</div></div>`;
     }
     html += `<div class="row"><span>Pump</span><span>${data.pumpState?'<span class="badge warn">Active</span>':'<span class="badge ok">Off</span>'} ${data.pumpEnabled?'':'<span class="badge err">Disabled</span>'}</span></div>`;
-    html += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+data.wifiRssi+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
+    html += `<div class="row"><span>Wi-Fi</span><span>${data.wifiConnected?'<span class="badge ok">'+esc(data.wifiRssi)+' dBm</span>':'<span class="badge err">Down</span>'}</span></div>`;
     html += `<div class="row"><span>Last Fed</span><span>${foodAgo(data.lastFoodDate, data.foodInterval)}</span></div>`;
-    html += `<div class="row"><span>Calibration</span><span>dry ${data.dryValue} / wet ${data.wetValue}</span></div>`;
+    html += `<div class="row"><span>Calibration</span><span>dry ${esc(data.dryValue)} / wet ${esc(data.wetValue)}</span></div>`;
     if(data.sensorFault || data.rawSpread !== undefined) {
       html += `<details style="margin-top:8px"><summary style="font-size:11px;color:var(--muted)">Diagnostics</summary><div style="font-size:12px;margin-top:6px">`;
-      html += `<div class="row"><span>Raw ADC</span><span>${data.raw} (range ${data.rawMin}–${data.rawMax}, spread ${data.rawSpread})</span></div>`;
-      html += `<div class="row"><span>Calibration range</span><span>wet=${data.wetValue} → dry=${data.dryValue}</span></div>`;
+      html += `<div class="row"><span>Raw ADC</span><span>${esc(data.raw)} (range ${esc(data.rawMin)}–${esc(data.rawMax)}, spread ${esc(data.rawSpread)})</span></div>`;
+      html += `<div class="row"><span>Calibration range</span><span>wet=${esc(data.wetValue)} → dry=${esc(data.dryValue)}</span></div>`;
       if(data.sensorFault) {
-        html += `<div class="row" style="border-bottom:none"><span>Fault</span><span style="color:var(--red)">${data.sensorFaultReason || 'Sensor fault'}</span></div>`;
+        html += `<div class="row" style="border-bottom:none"><span>Fault</span><span style="color:var(--red)">${esc(data.sensorFaultReason || 'Sensor fault')}</span></div>`;
       }
       html += `</div></details>`;
     }
@@ -319,29 +319,39 @@ function card(d){
   }
 
   html += `<div class="btns">
-    <button class="info" onclick="act('${esc(m.name)}','triggerPump',this)">Trigger Pump</button>
-    <button class="warn" onclick="act('${esc(m.name)}','togglePumpEnable',this)">Toggle Pump</button>
-    <button class="warn" onclick="act('${esc(m.name)}','toggleLedEnable',this)">Toggle LED</button>
-    <button class="info" onclick="act('${esc(m.name)}','testLeds',this)">Test LEDs</button>
-    <button class="info" onclick="act('${esc(m.name)}','markFood',this)">🌿 Mark as Fed</button>
+    <button type="button" class="info" data-act="triggerPump">Trigger Pump</button>
+    <button type="button" class="warn" data-act="togglePumpEnable">Toggle Pump</button>
+    <button type="button" class="warn" data-act="toggleLedEnable">Toggle LED</button>
+    <button type="button" class="info" data-act="testLeds">Test LEDs</button>
+    <button type="button" class="info" data-act="markFood">🌿 Mark as Fed</button>
   </div>`;
 
-  html += `<details ontoggle="checkSettingsOpen()"><summary>Settings</summary><div class="cfg">
-    <label>Plant Name</label><input id="${m.name}-plantName" value="${attr(data.plantName||name)}">
-    <label>Hostname (optional, blank = plant name)</label><input id="${m.name}-hostname" value="${attr(data.hostname||'')}">
+  const id = attr(m.name);
+  html += `<details class="settings"><summary>Settings</summary><div class="cfg">
+    <label>Plant Name</label><input id="${id}-plantName" value="${attr(data.plantName||name)}">
+    <label>Hostname (optional, blank = plant name)</label><input id="${id}-hostname" value="${attr(data.hostname||'')}">
     <div class="grid2">
-      <div><label>Threshold (%)</label><input id="${m.name}-moistureThreshold" type="number" value="${data.threshold!==undefined?data.threshold:''}"></div>
-      <div><label>Duration (ms)</label><input id="${m.name}-wateringDuration" type="number" value="${data.wateringDuration!==undefined?data.wateringDuration:''}"></div>
-      <div><label>Tolerance (%)</label><input id="${m.name}-targetTolerance" type="number" value="${data.targetTolerance!==undefined?data.targetTolerance:''}"></div>
-      <div><label>Bandwidth (%)</label><input id="${m.name}-ledBandWidth" type="number" value="${data.ledBandWidth!==undefined?data.ledBandWidth:''}"></div>
-      <div><label>Dry (air) ADC</label><input id="${m.name}-dryValue" type="number" value="${data.dryValue!==undefined?data.dryValue:''}"></div>
-      <div><label>Wet (water) ADC</label><input id="${m.name}-wetValue" type="number" value="${data.wetValue!==undefined?data.wetValue:''}"></div>
-      <div><label>Feed every (days)</label><input id="${m.name}-foodInterval" type="number" value="${data.foodInterval!==undefined?data.foodInterval:''}" placeholder="0=off"></div>
+      <div><label>Threshold (%)</label><input id="${id}-moistureThreshold" type="number" value="${attr(data.threshold!==undefined?data.threshold:'')}"></div>
+      <div><label>Duration (ms)</label><input id="${id}-wateringDuration" type="number" value="${attr(data.wateringDuration!==undefined?data.wateringDuration:'')}"></div>
+      <div><label>Tolerance (%)</label><input id="${id}-targetTolerance" type="number" value="${attr(data.targetTolerance!==undefined?data.targetTolerance:'')}"></div>
+      <div><label>Bandwidth (%)</label><input id="${id}-ledBandWidth" type="number" value="${attr(data.ledBandWidth!==undefined?data.ledBandWidth:'')}"></div>
+      <div><label>Dry (air) ADC</label><input id="${id}-dryValue" type="number" value="${attr(data.dryValue!==undefined?data.dryValue:'')}"></div>
+      <div><label>Wet (water) ADC</label><input id="${id}-wetValue" type="number" value="${attr(data.wetValue!==undefined?data.wetValue:'')}"></div>
+      <div><label>Feed every (days)</label><input id="${id}-foodInterval" type="number" value="${attr(data.foodInterval!==undefined?data.foodInterval:'')}" placeholder="0=off"></div>
     </div>
-    <button onclick="saveCfg('${esc(m.name)}')">Save Settings</button>
+    <button type="button" data-save="1">Save Settings</button>
   </div></details>`;
 
   el.innerHTML = html;
+  // Bind with the raw name. Interpolating it into onclick= was HTML-decoded
+  // back into a JavaScript string, so a quote in the mDNS name broke out.
+  el.querySelectorAll('button[data-act]').forEach(btn => {
+    btn.addEventListener('click', () => act(m.name, btn.dataset.act, btn));
+  });
+  const saveBtn = el.querySelector('button[data-save]');
+  if (saveBtn) saveBtn.addEventListener('click', () => saveCfg(m.name));
+  const det = el.querySelector("details.settings");
+  if (det) det.addEventListener('toggle', checkSettingsOpen);
   return el;
 }
 
