@@ -74,6 +74,17 @@ services:
 With this fallback, type a controller's IP in the **Add device IP** field; the server
 proxies to that controller, so it works without container-side mDNS.
 
+## Try it without hardware (demo mode)
+
+Set `DEMO=1` to serve five simulated controllers instead of browsing mDNS. Every card,
+button and settings form works against in-memory state (pumping raises moisture,
+config saves stick until restart), so you can explore the UI with no ESP8266s:
+
+```bash
+pip install -r requirements.txt
+DEMO=1 PORT=8088 python3 app.py   # then open http://localhost:8088
+```
+
 ## API reference (controller side)
 
 | Endpoint | Method | Purpose |
@@ -143,14 +154,14 @@ Or in Docker, bind-mount the Prometheus config dir and point at it:
 environment:
   - TARGETS_FILE=/prom-cfg/plant-targets.json
 volumes:
-  - /home/bnelford/prometheus/prometheus:/prom-cfg
+  - /path/to/prometheus:/prom-cfg
 ```
 
 The file updates within ~30s as controllers join/leave — no Prometheus reload needed.
 A generated entry looks like:
 
 ```json
-[{"targets":["192.168.1.248:80"],"labels":{"controller":"eva"}}]
+[{"targets":["192.168.1.50:80"],"labels":{"controller":"eva"}}]
 ```
 
 > **Grafana note:** your existing dashboards that query by `job="eva"` (etc.) keep
@@ -162,6 +173,7 @@ A generated entry looks like:
 ## Files
 
 - `app.py` — Flask server: serves the SPA, `/api/discover` (mDNS browse results), `/api/targets` (Prometheus `file_sd` JSON), the Swagger UI at `/docs`, and (when `TARGETS_FILE` is set) writes that targets file in the background.
+- `demo.py` — simulated controllers used when `DEMO=1`.
 - `static/index.html` — the single-page admin UI (vanilla JS, no build step).
 - `openapi.json` — OpenAPI 3.0 spec for both the admin and controller APIs.
 - `Dockerfile` — minimal `python:3.12-slim` image (multi-arch: x86_64, arm64, arm/v7).

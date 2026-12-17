@@ -1,0 +1,4 @@
+# Controllers flashed by build-and-deploy.sh. One per line: Name|IP
+# Copy to controllers.txt (gitignored) and edit.
+Example Plant|192.168.1.50
+Another Plant|192.168.1.51

@@ -1,5 +1,12 @@
 # 🌱 Plant Monitoring & Automated Watering System
 
+[![CI](https://github.com/bnelford/plant-monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/bnelford/plant-monitoring/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/bnelford/plant-monitoring)](LICENSE)
+[![Latest tag](https://img.shields.io/github/v/tag/bnelford/plant-monitoring?sort=semver)](https://github.com/bnelford/plant-monitoring/tags)
+![ESP8266](https://img.shields.io/badge/ESP8266-Arduino-00979D?logo=arduino&logoColor=white)
+![PlatformIO](https://img.shields.io/badge/build-PlatformIO-F5822A?logo=platformio&logoColor=white)
+![iOS](https://img.shields.io/badge/iOS-SwiftUI-0D96F6?logo=swift&logoColor=white)
+
 A closed-loop plant monitor built on the **ESP8266 / ESP8266MOD**. It reads a
 soil-moisture sensor, drives a relay + pump to water automatically, exposes
 [Prometheus](https://prometheus.io/) metrics and a web admin UI, supports
@@ -17,8 +24,9 @@ green) so you can check a plant at a glance without opening Grafana.
 - **On-board status LEDs** — solid green = ideal target band; solid yellow/red =
   mildly/severely over-watered; blinking yellow/red (1 Hz) = mildly/severely
   under-watered; yellow+red blink (2 Hz) on a pump fault (v4.0+).
-- **Web admin UI** (`/admin`) — configure plant name, hostname, threshold,
-  watering duration; trigger pump; toggle pump/LED.
+- **Admin UI** (Docker app in `admin-ui/`) — configure plant name, hostname,
+  threshold, watering duration; trigger pump; toggle pump/LED, for every controller
+  on the LAN. (Before v5.0 this was an on-device `/admin` page.)
 - **Prometheus metrics** (`/metrics`) — moisture, raw sensor ADC, sensor-fault flag,
   pump state, thresholds, counters, LED state.
 - **Remote OTA firmware flash** with a per-device hostname (v3+).
@@ -38,9 +46,6 @@ green) so you can check a plant at a glance without opening Grafana.
 - **Native iOS app (v6.0)** — `mobile/` is a SwiftUI app that discovers controllers on
   the LAN via Bonjour (`_plantmon._tcp`) and talks to their JSON API directly for live
   status, configuration, and pump/LED actions.
-- **Native iOS app (v6.0)** — `mobile/` is a SwiftUI app that discovers controllers on
-  the LAN via Bonjour (`_plantmon._tcp`) and talks to their JSON API directly for live
-  status, configuration, and pump/LED actions.
 
 ## Versions
 
@@ -53,7 +58,9 @@ green) so you can check a plant at a glance without opening Grafana.
 | [`v4.1`](../../releases/tag/v4.1) | Expanded 6-state LED (solid over/under, 1 Hz under-blink, 2 Hz fault), Wi-Fi auto-reconnect, EEPROM calibration, animated admin LED. |
 | [`v4.2`](../../releases/tag/v4.2) | Sensor wiring self-test (open/short → suppress auto-water + fault LED), `sensor_raw`/`sensor_fault` metrics, admin Sensor Diagnostics + Test LEDs, full MAC on admin, hostname tooltip. |
 | [`v5.0`](../../releases/tag/v5.0) | Controllers now serve only `/metrics` + a JSON API; HTML admin removed. mDNS advertising (`_plantmon._tcp.local`) + CORS for direct browser access. Separate Docker admin UI (Flask + zeroconf) discovers and manages all controllers (multi-arch). |
-| `main` | Tracks latest development (currently v5.0). |
+| [`v6.0`](../../releases/tag/v6.0) | Native iOS app (`mobile/`), Prometheus `file_sd` target generation, Grafana dashboard, admin UI proxies controller calls through the backend. |
+| [`v6.1`](../../releases/tag/v6.1) | Bug fixes, moisture color bar UI, OTA deploy script. |
+| `main` | Tracks latest development (after v6.1). |
 
 ## Wiring
 
@@ -123,12 +130,12 @@ be) happening. Bands: `greenLo = threshold + tolerance`,
 (defaults with `ledBandWidth = 20`, `targetTolerance = 10`: good `threshold+10…threshold+30`,
 mild-over `threshold+30…threshold+40`, severe-over `> threshold+40`).
 
-On the **admin page** the status dot mirrors the real LED: solid states show a steady
+In the **admin UI** the status dot mirrors the real LED: solid states show a steady
 dot, under-watered blink states animate at 1 Hz (yellow then red), and a pump-safety
 fault blinks both yellow and red at 2 Hz. The label text always states the exact
 state (e.g. "Mildly under (yellow blinking)").
 
-LEDs are enabled by default and can be toggled from `/admin`. The same state is
+LEDs are enabled by default and can be toggled from the admin UI or iOS app. The same state is
 exposed to Prometheus as `status_led` (0=off, 1=green solid, 2=yellow solid,
 3=red solid, 4=yellow blink, 5=red blink, 6=fault) and `led_enabled`.
 
@@ -223,13 +230,15 @@ the admin UI, it needs no pre-configured IPs — discovery is zero-config over m
 
 ## Screenshots
 
-`metrics.svg` shows the Prometheus endpoint shape (unchanged in v5). `admin.svg` is an
-illustrative mock of the device status panel — the live UI is now the Docker admin app
-(see [`admin-ui/`](admin-ui/)), which renders one card per discovered controller:
+The Docker admin UI renders one card per discovered controller, sorted so faults and
+dry plants come first (captured in demo mode — `DEMO=1`, see
+[`admin-ui/README.md`](admin-ui/README.md#try-it-without-hardware-demo-mode)):
 
-![Admin interface (illustrative)](admin.svg)
+![Admin UI](docs/screenshots/admin-ui.png)
 
-![Metrics endpoint](metrics.svg)
+A controller's Prometheus `/metrics` endpoint:
+
+![Metrics endpoint](docs/screenshots/metrics.svg)
 
 ## Flashing
 
@@ -254,8 +263,8 @@ every controller over Wi-Fi via OTA — no USB cable needed.
 ```
 
 The script runs `espota.py` (bundled with the ESP8266 Arduino core) against
-each controller IP. Edit the `CONTROLLERS` array in the script to add or
-remove devices.
+each controller IP. List your controllers in `controllers.txt` (gitignored) —
+copy `controllers.txt.example` and add one `Name|IP` per line.
 
 On **v3+** the device also supports **OTA**: after the first USB flash,
 subsequent uploads can be pushed over Wi-Fi to the device's OTA hostname

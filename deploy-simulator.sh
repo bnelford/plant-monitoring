@@ -91,7 +91,7 @@ echo ""
 echo "Installing on $SIM_NAME..."
 xcrun simctl install "$SIM_ID" "$APP"
 
-BUNDLE_ID=$(defaults read "$APP/Info.plist" CFBundleIdentifier 2>/dev/null || echo "com.Nelford.PlantMonitor")
+BUNDLE_ID=$(defaults read "$APP/Info.plist" CFBundleIdentifier 2>/dev/null || echo "com.example.PlantMonitor")
 echo "Launching..."
 xcrun simctl launch "$SIM_ID" "$BUNDLE_ID"
 

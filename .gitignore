@@ -4,3 +4,7 @@ secrets.h
 src/
 .pio/
 build/
+__pycache__/
+*.pyc
+controllers.txt
+deploy.env

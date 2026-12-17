@@ -10,6 +10,10 @@ app = Flask(__name__, static_folder="static")
 
 SERVICE_TYPE = "_plantmon._tcp.local."
 STALE_SECONDS = 300
+# DEMO=1 serves simulated controllers (see demo.py) instead of browsing mDNS.
+DEMO = os.environ.get("DEMO") == "1"
+if DEMO:
+    import demo
 
 # --- OpenAPI / Swagger UI (bundled, no CDN) ---
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,7 +77,7 @@ class Listener(ServiceListener):
             }
 
 
-_zeroconf = Zeroconf()
+_zeroconf = None if DEMO else Zeroconf()
 _service_browser = None
 
 
@@ -101,8 +105,9 @@ def _watchdog():
             _start_browser()
 
 
-_start_browser()
-threading.Thread(target=_watchdog, daemon=True).start()
+if not DEMO:
+    _start_browser()
+    threading.Thread(target=_watchdog, daemon=True).start()
 
 
 @app.route("/")
@@ -112,6 +117,8 @@ def index():
 
 @app.route("/api/discover")
 def discover():
+    if DEMO:
+        return jsonify(demo.discovered())
     with registry_lock:
         now = time.time()
         fresh = [d for d in devices.values() if now - d["lastSeen"] < STALE_SECONDS]
@@ -194,6 +201,8 @@ import urllib.error
 
 
 def _proxy_fetch(ip, port, path, method="GET", body=None):
+    if DEMO:
+        return demo.handle(ip, path, method, body)
     try:
         addr = ipaddress.ip_address(ip)
     except ValueError:

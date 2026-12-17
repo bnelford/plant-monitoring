@@ -2,15 +2,18 @@
 set -euo pipefail
 
 # ─── Configuration ──────────────────────────────────────────────
-# Controllers to flash. Format: "Name|IP"
-CONTROLLERS=(
-  "Money Tree|192.168.1.248"
-  "Elephant Foot Palm|192.168.0.206"
-  "Areca Palm|192.168.0.209"
-  "Ficus Fatteus|192.168.0.114"
-  "Sago Palm|192.168.0.57"
-  "Monstera Thai Constellation|192.168.0.126"
-)
+# Controllers to flash are read from controllers.txt (gitignored), one per
+# line as "Name|IP". Copy controllers.txt.example to get started.
+CONTROLLERS_FILE="${CONTROLLERS_FILE:-controllers.txt}"
+if [ ! -f "$CONTROLLERS_FILE" ]; then
+  echo "ERROR: $CONTROLLERS_FILE not found — copy controllers.txt.example and list your controllers"
+  exit 1
+fi
+CONTROLLERS=()
+while IFS= read -r line; do
+  [[ -z "$line" || "$line" == \#* ]] && continue
+  CONTROLLERS+=("$line")
+done < "$CONTROLLERS_FILE"
 
 ESPOTA="$HOME/.platformio/packages/framework-arduinoespressif8266/tools/espota.py"
 FIRMWARE=".pio/build/d1_mini/firmware.bin"

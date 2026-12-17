@@ -10,6 +10,7 @@
 
 /* Begin PBXFileReference section */
 		25EA873B3042644D00DA9A9B /* PlantMonitor.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PlantMonitor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		25EA87613042644E00DA9A9B /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -34,6 +35,7 @@
 		25EA87323042644D00DA9A9B = {
 			isa = PBXGroup;
 			children = (
+				25EA87613042644E00DA9A9B /* Signing.xcconfig */,
 				25EA873D3042644D00DA9A9B /* PlantMonitor */,
 				25EA873C3042644D00DA9A9B /* Products */,
 			);
@@ -251,12 +253,12 @@
 		};
 		25EA875F3042644E00DA9A9B /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 25EA87613042644E00DA9A9B /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = UNHC5WLBJB;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -265,7 +267,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.Nelford.PlantMonitor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -279,12 +280,12 @@
 		};
 		25EA87603042644E00DA9A9B /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 25EA87613042644E00DA9A9B /* Signing.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = UNHC5WLBJB;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Info.plist;
@@ -293,7 +294,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.Nelford.PlantMonitor;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;

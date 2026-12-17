@@ -1,0 +1,8 @@
+// Signing settings for the PlantMonitor target.
+//
+// To build to a device, copy Local.xcconfig.example to Local.xcconfig (gitignored)
+// and set your own Apple Developer Team ID and a bundle ID you control.
+DEVELOPMENT_TEAM =
+PRODUCT_BUNDLE_IDENTIFIER = com.example.PlantMonitor
+
+#include? "Local.xcconfig"

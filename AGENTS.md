@@ -6,10 +6,13 @@
 plant-monitoring.ino    Main ESP8266 firmware (Arduino)
 platformio.ini          PlatformIO build config
 secrets.h               Wi-Fi creds (gitignored, copy from secrets.h.example)
+controllers.txt         OTA deploy targets (gitignored, copy from .example)
+deploy.env              Admin UI deploy host (gitignored, copy from .example)
 build-and-deploy.sh     Build + OTA flash all controllers
 
 admin-ui/               Docker admin UI (Flask + zeroconf)
   app.py                Flask app, mDNS discovery, proxy routes
+  demo.py               Simulated controllers for DEMO=1 (screenshots, no hardware)
   static/index.html     SPA frontend (vanilla JS, no build step)
   Dockerfile            python:3.12-slim
   docker-compose.yml    host networking, port 8088
@@ -17,7 +20,6 @@ admin-ui/               Docker admin UI (Flask + zeroconf)
 grafana/                Dashboard provisioning
 mobile/                 iOS SwiftUI app (Bonjour discovery)
 
-src/                    Symlink to repo root (PlatformIO needs it, gitignored)
 .pio/                   PlatformIO build cache (gitignored)
 ```
 
@@ -38,18 +40,14 @@ python3 ~/.platformio/packages/framework-arduinoespressif8266/tools/espota.py \
 ## Admin UI
 
 ```bash
-# Deploy to beelink
+# Deploy to the Docker host named by DEPLOY_HOST in deploy.env (gitignored)
 ./deploy-admin.sh
-
-# Or manually:
-scp admin-ui/static/index.html beelink-minipc-linux.local:~/plant-admin/static/
-ssh beelink-minipc-linux.local "cd ~/plant-admin && docker compose build --no-cache && docker compose up -d"
 ```
 
 ## Key commands to run after changes
 
 - **Firmware changes**: `pio run` to verify it compiles
-- **Admin UI changes**: deploy to beelink (above), no build step
+- **Admin UI changes**: `./deploy-admin.sh` (above), no build step
 - **Mobile app changes**: `./deploy-mobile.sh` (requires iPhone connected via USB with Developer Mode enabled in Settings > Privacy & Security)
 - **No linter or tests** are set up for the firmware or admin UI
 
@@ -85,18 +83,12 @@ Bands: `greenLo = threshold + tolerance`, `greenHi = threshold + bandwidth + tol
 
 ### Controllers on the network
 
-| Name | IP | mDNS |
-|------|----|------|
-| Money Tree | 192.168.1.248 | eva |
-| Elephant Foot Palm | 192.168.0.206 | wall_e |
-| Areca Palm | 192.168.0.209 | moe |
-| Ficus Fatteus | 192.168.0.114 | wall_a |
-| Sago Palm | 192.168.0.57 | spr_a |
-| Auto | 192.168.1.97 | auto (different firmware) |
+Controllers are discovered via mDNS (`_plantmon._tcp`). The OTA deploy list lives
+in `controllers.txt` (gitignored, `Name|IP` per line; see `controllers.txt.example`).
 
 ## Conventions
 
 - Firmware: Arduino-style C++, no external libraries beyond ESP8266 core
 - Admin UI: vanilla JS in a single file, no npm/build tools
 - Git tags: `v{major}.{minor}` (currently v6.1)
-- Secrets: `secrets.h` is gitignored, never commit credentials
+- Secrets: `secrets.h`, `controllers.txt`, `deploy.env`, `mobile/Config/Local.xcconfig` are gitignored; never commit credentials or local network details
